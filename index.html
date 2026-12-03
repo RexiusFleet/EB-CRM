@@ -1528,7 +1528,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-11-20c-calcbid';   // shown in the header; check it after deploying
+const BUILD = '2026-12-03a-bidoverwrite';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -9676,9 +9676,16 @@ function applyCrewMode(){
    the bid notes as a read-only reference box — NOT crew-facing site notes.
    The '#bid' portal shows only this tab (no quotes, no pricing); sql/29's
    bid_only_users adds a database-level lock for those sign-ins. */
-const BidSt = { id:null, meas:[], photos:[] };
+/* quoted/orig (2026-12-03, per Taylor): a bid that has already become a
+   quote must never be typed over. Field report: the Sam Covington bid was
+   still on the worksheet after its quote was saved; the rep typed the next
+   job (Evergreen Village) over it, the autosave PATCHED the old row, and
+   the "new" bid was really a quoted bid still linked to Sam's quote — so
+   it was missing from the pencil-in list and Convert opened Sam's quote. */
+const BidSt = { id:null, meas:[], photos:[], quoted:false, orig:null };
+const bdNorm = v => String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function bidReset(){
-  BidSt.id=null; BidSt.meas=[]; BidSt.photos=[];
+  BidSt.id=null; BidSt.meas=[]; BidSt.photos=[]; BidSt.quoted=false; BidSt.orig=null;
   ['bd_customer','bd_phone','bd_address','bd_city','bd_zip','bd_notes']
     .forEach(i=>{ const el2=$('#'+i); if(el2) el2.value=''; });
   const pr=$('#bd_product'); if(pr) pr.value='';
@@ -9762,19 +9769,39 @@ async function bdAutosave(manual){
   /* gen: if the rep opens another bid (or presses New bid) while this
      save is in flight, the reply must not stamp ITS id or status onto
      the worksheet that replaced it. */
-  const gen=BdAuto.gen, id=BidSt.id;
+  const gen=BdAuto.gen; let id=BidSt.id, forked=false;
+  /* A different customer or address typed over an ALREADY-QUOTED bid is a
+     new job: save it as its own new bid and leave the quoted one alone. */
+  if(id && BidSt.quoted && BidSt.orig &&
+     (bdNorm(pl.customer_name)!==bdNorm(BidSt.orig.name) ||
+      bdNorm(pl.address_raw)!==bdNorm(BidSt.orig.addr))){
+    id=null; forked=true;
+  }
+  if(!id && State.user && State.user.email) pl.created_by=State.user.email;
   BdAuto.busy=true; bdState('· saving…');
   let ok=false;
   try{
-    const saved=await DB.saveBid(pl, id);
+    let saved;
+    try{ saved=await DB.saveBid(pl, id); }
+    catch(e1){
+      /* a database without the created_by column still saves */
+      if(!id && pl.created_by && /created_by/i.test(e1.message||'')){
+        delete pl.created_by; saved=await DB.saveBid(pl, id);
+      }else throw e1;
+    }
     if(DB.mode!=='demo' && !saved) throw new Error('nothing came back from the database');
     BdAuto.fails=0; ok=true;
     if(gen===BdAuto.gen){
-      BidSt.id=(saved&&saved.id)||BidSt.id;
+      if(forked){
+        const was=BidSt.orig&&BidSt.orig.name;
+        BidSt.id=(saved&&saved.id)||null; BidSt.quoted=false; BidSt.orig=null;
+        bdMsg('Saved as a NEW bid — the worksheet still held '+(was?was+'\u2019s':'an')+
+          ' already-quoted bid, which was left untouched.', false);
+      }else BidSt.id=(saved&&saved.id)||BidSt.id;
       bdSnapshot();                                 // the draft now carries the id
-      const cv=$('#bd_convert'); if(cv && BidSt.id) cv.classList.remove('hide');
+      const cv=$('#bd_convert'); if(cv && BidSt.id && !BidSt.quoted) cv.classList.remove('hide');
       bdState('· ✓ saved '+new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}));
-      if(manual) bdMsg('Bid saved — it is on the Saved Bids tab.'+(pl.measurements?' Suggests '+
+      if(manual && !forked) bdMsg('Bid saved — it is on the Saved Bids tab.'+(pl.measurements?' Suggests '+
         pl.measurements.suggested_yards+' yd when it becomes a quote.':''), false);
     }
   }catch(e){
@@ -9818,6 +9845,20 @@ function bdDraftRestore(){
     renderBidMeas(); renderBidPhotos();
   }finally{ bdQuiet=false; }
   bdState(BidSt.id ? '· editing a saved bid (restored)' : '· restored — never saved yet');
+  /* A restored bid that has since been quoted, archived or deleted does
+     not come back — the tab opens blank for the next job. */
+  if(BidSt.id && DB.mode!=='demo'){
+    const rid=BidSt.id, rgen=BdAuto.gen;
+    DB.getBid(rid).then(b=>{
+      if(rgen!==BdAuto.gen || String(BidSt.id)!==String(rid)) return;
+      if(BdAuto.t || BdAuto.busy) {                 // the rep is already typing: just flag it
+        if(b && b.status==='quoted'){ BidSt.quoted=true;
+          BidSt.orig={name:b.customer_name||'', addr:b.address_raw||''}; }
+        return;
+      }
+      if(!b || b.status==='quoted' || b.archived_at) bidReset();
+    }).catch(()=>{});
+  }
   if(!BidSt.id) bdMsg('Restored the bid you were working on. It will save itself once it has '+
     'a customer or an address.', false);
 }
@@ -9987,6 +10028,8 @@ function openBid(b){
 }
 function openBidFill(b){
   BidSt.id=b.id;
+  BidSt.quoted=(b.status==='quoted');
+  BidSt.orig={name:b.customer_name||'', addr:b.address_raw||''};
   BidSt.meas=(b.measurements&&Array.isArray(b.measurements.areas))
     ? b.measurements.areas.map(a=>({label:a.label||'', l:a.l??'', w:a.w??'',
         off:!!a.off,
@@ -12021,6 +12064,16 @@ async function saveQuote(status, opts){
     if(State.fromBidId){
       try{ await DB.patchBid(State.fromBidId,
         {status:'quoted', quote_id: saved && saved.id}); }catch(e){}
+      /* The worksheet may still hold this bid: mark it finished so the
+         next job cannot be typed over it, and stop a refresh restoring it. */
+      if(BidSt.id && String(BidSt.id)===String(State.fromBidId)){
+        if(BdAuto.t) await bdFlush();
+        BidSt.quoted=true;
+        BidSt.orig={name:$('#bd_customer').value, addr:$('#bd_address').value};
+        bdDraftClear();
+        const cv8=$('#bd_convert'); if(cv8) cv8.classList.add('hide');
+        bdState('· editing a saved bid (already quoted)');
+      }
     }
     /* A quote started from a pre-book reservation links back to it; once
        it is held or scheduled the reservation is "quoted" and its dashed
@@ -12234,7 +12287,13 @@ function wire(){
   }, 150));
   $('#refreshcounts').onclick=e=>{ e.stopPropagation(); renderDataStatus(); };
   $('#calcheck').onclick=e=>{ e.stopPropagation(); runCalCheck(); };
-  $$('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+  $$('#tabs button').forEach(b=>b.onclick=()=>{
+    /* Tapping New Bid while the worksheet still holds an already-quoted
+       bid (nothing pending) starts a blank worksheet. */
+    if(b.dataset.view==='bids' && BidSt.id && BidSt.quoted && !BdAuto.t && !BdAuto.busy &&
+       $('#view-bids').classList.contains('hide')) bidReset();
+    show(b.dataset.view);
+  });
   $('#q_prep').addEventListener('input',()=>{ autoFill.prep=false; recalc(); });
   ['q_product','q_yards','q_helpers','q_pw'].forEach(id=>$('#'+id).addEventListener('input',()=>{
     if(id==='q_product'||id==='q_yards'){ autoFill={drive:autoFill.drive,blow:true,prep:autoFill.prep}; }
