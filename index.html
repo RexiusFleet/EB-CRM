@@ -1528,7 +1528,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-03b-bidpanel';   // shown in the header; check it after deploying
+const BUILD = '2026-12-04a-enteredby';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2295,6 +2295,7 @@ const LiveDB = {
       '&cust_id=eq.'+encodeURIComponent(custId)+'&order=ord_date.desc&limit=100');
   },
   async listQuotes(){ return SB.rest('quotes?select=*&order=created_at.desc&limit=300'); },
+  async listPeople(){ return SB.rest('profiles?select=id,full_name'); },
   /* One quote by id -- the calendar deep link uses this, so it must work even
      for quotes old enough to fall off the 300-row list. */
   async getQuote(id){
@@ -5436,10 +5437,43 @@ async function archiveQuote(r){
     try{ updateSchedMode(); }catch(e){} }
   bustCalCache(); bustSuggCache();
 }
+/* "Entered by" on Saved Quotes (per Taylor 2026-12-04: Joey Moore joins
+   Ian as a rep — "denote on the saved quotes when it was entered by Joey
+   and when it was entered by Ian"). created_by is stamped once, when the
+   quote is first saved, and never changes; rep_name is whoever saved it
+   LAST, so it cannot answer the question. Names come from profiles
+   (full_name; an email there shows as its part before the @). Each rep
+   keeps one colour so the list reads at a glance. */
+const People = { map:null, at:0 };
+async function loadPeople(){
+  if(People.map && Date.now()-People.at < 10*60000) return People.map;
+  const m=new Map();
+  try{
+    ((DB.listPeople ? await DB.listPeople() : [])||[]).forEach(p9=>{
+      const raw=String(p9.full_name||'').trim();
+      const first=(raw.indexOf('@')>0 ? raw.split('@')[0] : raw.split(/\s+/)[0])||'';
+      m.set(String(p9.id), {name:raw.indexOf('@')>0?raw.split('@')[0]:raw,
+        first:first.charAt(0).toUpperCase()+first.slice(1)});
+    });
+  }catch(e){}
+  People.map=m; People.at=Date.now(); return m;
+}
+function enteredByTag(r){
+  const m=People.map; let who=null, key=String(r.created_by||'');
+  if(m && m.has(key)) who=m.get(key);
+  else if(r.rep_name){ const f=String(r.rep_name).split('@')[0];   // older rows / demo
+    who={name:f, first:f}; key=String(r.rep_name); }
+  if(!who || !who.first) return '';
+  let h=0; for(let i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))>>>0;
+  const hue=[210,28,280,150,340,55,185,0][h%8];
+  return '<span class="tag" title="Entered by '+esc(who.name)+'" style="border-color:transparent;'+
+    'font-weight:600;color:#fff;background:hsl('+hue+',55%,42%)">'+esc(who.first)+'</span>';
+}
 async function renderQuotesList(){
   const box=$('#quoteslist');
   box.innerHTML='<div class="empty"><span class="spin"></span></div>';
   let rows=[]; try{ rows=await DB.listQuotes(); }catch(e){ box.innerHTML='<div class="note bad">'+esc(e.message)+'</div>'; return; }
+  await loadPeople();
   quotesListHash = JSON.stringify(rows);
   $('#qcount').textContent = rows.length ? '\u00b7 '+rows.length : '';
   if(!rows.length){ box.innerHTML='<div class="empty">No quotes saved yet.'+
@@ -5493,7 +5527,7 @@ async function renderQuotesList(){
         : '<span class="muted small">\u2014</span>';
       tr.innerHTML='<td class="mono small">'+esc((r.created_at||'').slice(0,10))+'</td>'+
         '<td class="small">'+esc(r.customer_name||'')+
-          '<br><span class="small muted">'+esc(r.rep_name||'')+'</span></td>'+
+          '<br>'+enteredByTag(r)+'</td>'+
         '<td class="small">'+esc((r.address_raw||'').slice(0,34))+'</td>'+
         '<td class="small">'+esc(r.product||'')+'</td>'+
         '<td class="num">'+(r.yards??'')+'</td>'+
