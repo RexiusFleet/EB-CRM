@@ -1619,7 +1619,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-04e-wo-reviewlist';   // shown in the header; check it after deploying
+const BUILD = '2026-12-04f-wo-custfill';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2648,6 +2648,11 @@ const LiveDB = {
     return r && r[0];
   },
   async woProducts(){ return SB.rest('rpc/wo_products', {method:'POST', body:'{}'}); },
+  /* sql/61: one site's contact block (name, phone, email, address) */
+  async woSiteContact(key){
+    const r = await SB.rest('rpc/wo_site_contact', {method:'POST', body:JSON.stringify({p_site_key:key})});
+    return (Array.isArray(r) ? r[0] : r) || null;
+  },
   async woSiteIndex(){
     const rows = await this._pageAll('rpc/wo_site_index?select=site_key,address1,city,zip,'+
       'customer_name,all_names,last_activity&order=last_activity.desc.nullslast,site_key.asc');
@@ -2843,6 +2848,10 @@ const LiveDB = {
     const rows = await this._pageAll('site_index?select=site_key,address1,city,zip,'+
       'customer_name,n_orders,n_quotes,last_activity,all_names'+
       '&order=last_activity.desc.nullslast,site_key.asc');
+    /* A work-order-only sign-in reads site_index as EMPTY (its tables are
+       locked); it gets the names-and-addresses list instead. Done here so
+       it cannot be overwritten by whichever load finishes last. */
+    if(!rows.length){ try{ return await this.woSiteIndex(); }catch(e){} }
     // Belt and braces: a write between pages could duplicate a boundary row.
     const seen=new Set();
     return rows.filter(r=>!seen.has(r.site_key)&&seen.add(r.site_key));
@@ -5231,14 +5240,14 @@ function initPickers(){
     input:'#wo_address', results:'#wo_addrresults', wrap:'#wo_addrwrap',
     allowFreeText:true, limit:40,
     heading:'Previous job sites — or type a new address',
-    onPick:r=>woFillFromSite(r)
+    onPick:r=>woFillFromSite(r,'address')
   });
   attachPicker({
     input:'#wo_customer', results:'#wo_custresults', wrap:'#wo_custwrap',
     allowFreeText:true, limit:40, leadWith:'customer',
     filter:r=>!!(r.customer_name || r.all_names),
     heading:'Previous customers — or type a new one',
-    onPick:r=>woFillFromSite(r)
+    onPick:r=>woFillFromSite(r,'customer')
   });
 }
 
@@ -9889,8 +9898,9 @@ function enterWoMode(){
   { const bt=$('#boot'); if(bt){ bt.classList.add('hide'); bt.innerHTML=''; } }
   /* The quote form's site list is locked for this sign-in; the intake
      lookup gets names and addresses only (rpc wo_site_index). */
-  if(DB.woSiteIndex) DB.woSiteIndex().then(rows=>{
-    if(WoPortal && rows && rows.length) State.index=rows; }).catch(()=>{});
+  if(DB.woSiteIndex && !(State.index && State.index.length)) DB.woSiteIndex().then(rows=>{
+    if(WoPortal && rows && rows.length && !(State.index && State.index.length)) State.index=rows;
+  }).catch(()=>{});
   show('wo');
 }
 function exitWoMode(){
@@ -10059,17 +10069,42 @@ async function woSave(){
       ? 'the work orders table is missing — run sql/60 in Supabase.' : (e.message||'save failed')), true);
   }finally{ btn.disabled=false; }
 }
-/* Picking a known site fills the contact block — it never replaces a
-   customer name or phone the rep has already typed. */
-async function woFillFromSite(r){
+/* Picking from the lists fills the contact block (fixed 2026-12-04: the
+   name did not land when the rep had typed part of it first, and the phone
+   and email never came for a work-order sign-in, which cannot read quotes
+   or orders — sql/61 wo_site_contact returns just the contact block).
+   from='customer': the rep chose THAT customer, so name, phone, email and
+   address are all replaced. from='address': the address is replaced; the
+   name, phone and email only fill boxes that are still empty. */
+let woFillSeq=0;
+async function woFillFromSite(r, from){
+  const seq=++woFillSeq, cust=(from==='customer');
+  /* _auto remembers what a pick filled in, so choosing a DIFFERENT customer
+     clears the last one's phone/email when the new one has none on file —
+     but never wipes something the rep typed. */
+  const put=(id,v,force)=>{ const e9=$(id); if(!e9) return; v=(v==null?'':String(v).trim());
+    if(v && (force || !e9.value.trim())){ e9.value=v; e9._auto=v; }
+    else if(!v && force && e9._auto && e9.value===e9._auto){ e9.value=''; e9._auto=''; } };
+  const listed=r.customer_name || String(r.all_names||'').split('|')[0].trim();
+  put('#wo_customer', listed, cust);
   $('#wo_address').value=r.address1||''; $('#wo_city').value=r.city||''; $('#wo_zip').value=r.zip||'';
-  if(r.customer_name && !$('#wo_customer').value.trim()) $('#wo_customer').value=r.customer_name;
-  try{
-    const h=await DB.siteHistory(r.site_key);
-    const cu=(h&&h.customer)||null, st=(h&&h.site)||null, fq=(h&&h.quotes&&h.quotes[0])||null;
-    const ph=pickPhone([fq&&fq.phone, cu&&cu.phone, st&&st.phone].find(x=>x&&String(x).trim())||'');
-    if(ph && !$('#wo_phone').value.trim()) $('#wo_phone').value=ph;
-  }catch(e){}
+  let c=null;
+  if(DB.woSiteContact && r.site_key){ try{ c=await DB.woSiteContact(r.site_key); }catch(e){} }
+  if(!c && r.site_key){                       // a database without sql/61, or demo
+    try{
+      const h=await DB.siteHistory(r.site_key);
+      const cu=(h&&h.customer)||null, st=(h&&h.site)||null, fq=(h&&h.quotes&&h.quotes[0])||null,
+            fo=(h&&h.orders&&h.orders[0])||null;
+      c={ customer_name:(fo&&fo.customer_name)||(fq&&fq.customer_name)||(cu&&cu.customer_name)||null,
+          phone:(fq&&fq.phone)||(cu&&cu.phone)||(st&&st.phone)||null,
+          email:(fq&&fq.email)||(cu&&cu.email)||null };
+    }catch(e){}
+  }
+  if(!c || seq!==woFillSeq) return;           // a newer pick is already filling
+  if(!cust || !listed) put('#wo_customer', c.customer_name, cust);
+  put('#wo_phone', pickPhone(c.phone)||'', cust);
+  put('#wo_email', c.email, cust);
+  put('#wo_address', c.address1, false); put('#wo_city', c.city, false); put('#wo_zip', c.zip, false);
 }
 function woWho(w){
   const m=(typeof People!=='undefined' && People.map) || null;
