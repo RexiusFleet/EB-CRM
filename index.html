@@ -1619,7 +1619,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-04d-wo-bootnote';   // shown in the header; check it after deploying
+const BUILD = '2026-12-04e-wo-reviewlist';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -9982,6 +9982,11 @@ function woProdWire(){
     if(w && !w.contains(document.activeElement) && !box.classList.contains('hide')) woProdSettle();
   }, 200); });
 }
+function woFormShow(){
+  const fc=$('#wo_save') && $('#wo_save').closest('.card'); if(!fc) return;
+  fc.classList.toggle('hide', !WoPortal && !WoSt.editId);
+  $('#wo_clear').textContent = WoPortal ? 'Clear' : 'Cancel';
+}
 function woMsg(t,bad){ const b=$('#wo_msg'); if(!b) return;
   b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
 function woPayload(){
@@ -10007,6 +10012,7 @@ function woReset(){
   $('#wo_product').value=''; woProdSync(); $('#wo_timeframe').value='';
   $('#wo_formtitle').textContent='New work order';
   $('#wo_save').textContent='Send for review';
+  woFormShow();
 }
 function woEdit(w){
   WoSt.editId=w.id;
@@ -10022,6 +10028,7 @@ function woEdit(w){
   $('#wo_notes').value=w.notes||'';
   $('#wo_formtitle').textContent='Editing a work order';
   $('#wo_save').textContent='Save changes';
+  woFormShow();
   woMsg('');
   try{ $('#wo_customer').scrollIntoView({block:'center'}); }catch(e){}
 }
@@ -10045,6 +10052,7 @@ async function woSave(){
       : 'Nothing came back from the database.');
     woReset();
     woMsg(id ? 'Work order updated.' : 'Sent — it is waiting for review.', false);
+    if(!WoPortal) toast('Work order updated.', false);   // their form hides again
     renderWo(); updateWoBadge();
   }catch(e){
     woMsg('⚠ Not saved: '+(/work_orders/.test(e.message||'')
@@ -10183,9 +10191,13 @@ async function renderWo(){
   fillWoProducts();
   const review=!WoPortal;
   $('#wo_listtitle').textContent = review ? 'Work orders to review' : 'My work orders';
-  /* a reviewer comes here for the queue, an intake rep for the form */
+  /* A reviewer comes here for the queue and gets ONLY the queue (per
+     Taylor 2026-12-04: Ian "needs to see the open work orders but doesn't
+     need to see the form"); the form appears for them just while a work
+     order is being edited. An intake rep always has the form, on top. */
   { const lc=box.closest('.card'), fc=$('#wo_save').closest('.card'), g=lc&&lc.parentNode;
     if(g && fc && g.firstElementChild!==(review?lc:fc)) g.insertBefore(review?lc:fc, g.firstElementChild); }
+  woFormShow();
   let rows=[];
   try{ rows=(await DB.listWorkOrders())||[]; }
   catch(e){
