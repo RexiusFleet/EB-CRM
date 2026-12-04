@@ -264,6 +264,10 @@ body.bidmode .bid-convert{display:none}
 body.womode #tabs button{display:none}
 body.womode #tabs button[data-view="wo"]{display:inline-block}
 body.womode .histbtns{display:none}
+/* The start-up panel reads the rate card, which a work-order-only sign-in
+   is locked out of on purpose — its "Signed in, but no rows came back"
+   notice is wrong for them (field report 2026-12-04, Joey). */
+body.womode #boot{display:none}
 .wocard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
 .wocard .wohead{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .wocard .wofacts{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
@@ -1615,7 +1619,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-04c-wo-productsearch';   // shown in the header; check it after deploying
+const BUILD = '2026-12-04d-wo-bootnote';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -9882,6 +9886,7 @@ const WoSt = { editId:null };
 function enterWoMode(){
   WoPortal = true;
   document.body.classList.add('womode');
+  { const bt=$('#boot'); if(bt){ bt.classList.add('hide'); bt.innerHTML=''; } }
   /* The quote form's site list is locked for this sign-in; the intake
      lookup gets names and addresses only (rpc wo_site_index). */
   if(DB.woSiteIndex) DB.woSiteIndex().then(rows=>{
