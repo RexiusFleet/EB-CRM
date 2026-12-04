@@ -261,6 +261,14 @@ tr:last-child td{border-bottom:0}
 .tgev.resizing{z-index:50;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 body.crewmode .tgev{font-size:13px}
 body.bidmode .bid-convert{display:none}
+body.womode #tabs button{display:none}
+body.womode #tabs button[data-view="wo"]{display:inline-block}
+body.womode .histbtns{display:none}
+.wocard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
+.wocard .wohead{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.wocard .wofacts{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.wocard .wonotes{white-space:pre-wrap;border:1px dashed var(--line);border-radius:8px;padding:6px 9px;margin-top:8px;background:var(--panel-2)}
+.wocard .woact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 body.bidmode #tabs button{display:none}
 body.bidmode #tabs button[data-view="bids"],
 body.bidmode #tabs button[data-view="bidlist"]{display:inline-block}
@@ -399,6 +407,7 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
     <button data-view="quote" aria-current="true">New Quote</button>
     <button data-view="bidlist">Saved Bids</button>
     <button data-view="quotes">Saved Quotes</button>
+    <button data-view="wo">Work Orders<span class="tabdot hide" id="wodot"></span></button>
     <button data-view="cal">Calendar</button>
     <button data-view="todo">To Do<span class="tabdot hide" id="tododot"></span></button>
     <button data-view="prebook">Pre-book<span class="tabdot hide" id="pbdot"></span></button>
@@ -928,6 +937,77 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
        quotes.rep_notes never reaches the crew, the drivers, the office
        card or the Google event body. Reps only: every portal clamp
        (office/crew/driver/bid) already routes away from this view. -->
+  <!-- ========================== WORK ORDERS ==========================
+       Intake (per Taylor 2026-12-04): the customer's details, product (or
+       not specified), volume (or not known), how soon, and notes. A work
+       order is NOT a quote and NOT a booking — it waits here for a quoting
+       rep to review and convert into a bid or a quote. Work-order-only
+       sign-ins (sql/60 work_order_users) see only this tab. -->
+  <section id="view-wo" class="hide">
+    <div class="grid" style="gap:16px">
+      <div class="card">
+        <h3><span id="wo_formtitle">New work order</span></h3>
+        <div class="body">
+          <div class="row">
+            <div style="flex:2"><label class="f">Customer</label>
+              <div class="addrwrap" id="wo_custwrap">
+                <input type="text" id="wo_customer" autocomplete="off"
+                       placeholder="Click to browse, or type a new customer">
+                <div class="results hide" id="wo_custresults"></div>
+              </div></div>
+            <div style="min-width:170px"><label class="f">Phone</label>
+              <input type="text" id="wo_phone" placeholder="(541) 555-0100"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">Email <span class="small muted">optional</span></label>
+              <input type="text" id="wo_email" autocomplete="off" placeholder="name@example.com"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">Job address</label>
+              <div class="addrwrap" id="wo_addrwrap">
+                <input type="text" id="wo_address" autocomplete="off"
+                       placeholder="Click to browse, or type a new address">
+                <div class="results hide" id="wo_addrresults"></div>
+              </div></div>
+            <div><label class="f">City</label><input type="text" id="wo_city"></div>
+            <div><label class="f">ZIP</label><input type="text" id="wo_zip"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">Product</label>
+              <select id="wo_product"><option value="">Not specified</option></select></div>
+            <div><label class="f">Volume (yards) <span class="small muted">blank = not known</span></label>
+              <input type="number" id="wo_yards" min="0" step="0.5" class="mono" placeholder="Not known"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">How soon are they looking to have it done?</label>
+              <select id="wo_timeframe">
+                <option value="">— pick one —</option>
+                <option value="asap">ASAP</option>
+                <option value="2weeks">Within 2 weeks</option>
+                <option value="month">Within a month</option>
+                <option value="1to3">1 to 3 months</option>
+                <option value="flexible">Flexible — no rush</option>
+              </select></div>
+            <div><label class="f">Specific date <span class="small muted">optional</span></label>
+              <input type="date" id="wo_date"></div>
+          </div>
+          <div style="margin-top:10px"><label class="f">Notes
+              <span class="small muted">anything the rep should know before quoting</span></label>
+            <textarea id="wo_notes" rows="4"
+              placeholder="What they want done, access, gate codes, best time to call back…"></textarea></div>
+          <div class="saverow">
+            <button class="btn" id="wo_save" style="background:var(--good)">Send for review</button>
+            <button class="btn ghost" id="wo_clear" type="button">Clear</button>
+            <div id="wo_msg" style="flex:1 1 100%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h3><span id="wo_listtitle">Work orders</span> <span class="muted" id="wo_count"></span></h3>
+        <div class="body"><div id="wo_list"><div class="empty"><span class="spin"></span></div></div></div>
+      </div>
+    </div>
+  </section>
   <section id="view-todo" class="hide">
     <div class="card"><h3>To Do <span class="muted" id="todocount"></span>
       <span class="muted small">— pre-book confirmations, holds and TBD events waiting on a decision</span></h3>
@@ -1528,7 +1608,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-04a-enteredby';   // shown in the header; check it after deploying
+const BUILD = '2026-12-04b-workorders';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2097,6 +2177,15 @@ const DemoDB = {
     rows.forEach(x=>{ const r=by.get(String(x.id));
       if(r && ['new','no_answer','callback'].includes(r.status||'new')){ Object.assign(r, x, {plan_run_at:new Date().toISOString()}); n++; } });
     return n; },
+  _wos: [],
+  async listWorkOrders(){ return this._wos.slice().reverse(); },
+  async saveWorkOrder(w, id){
+    if(id){ const ex=this._wos.find(x=>String(x.id)===String(id)); if(ex){ Object.assign(ex,w); return ex; } }
+    const row=Object.assign({id:'wo'+Date.now()+Math.random().toString(36).slice(2,6),
+      created_at:new Date().toISOString(), status:'new',
+      created_by:(State.user&&State.user.id)||'demo'}, w);
+    this._wos.push(row); return row;
+  },
   _bids: [],
   async listBids(){ return this._bids.slice().reverse(); },
   async bidForQuote(qid){
@@ -2533,6 +2622,26 @@ const LiveDB = {
   },
   async listBids(){
     return SB.rest('bids?select=*&order=created_at.desc&limit=200');
+  },
+  /* Work orders (sql/60). RLS decides the rows: a reviewer gets them all,
+     an intake rep only their own. */
+  async listWorkOrders(){
+    return SB.rest('work_orders?select=*&order=created_at.desc&limit=300');
+  },
+  async saveWorkOrder(w, id){
+    const r = id
+      ? await SB.rest('work_orders?id=eq.'+encodeURIComponent(id),
+          {method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify(w)})
+      : await SB.rest('work_orders',
+          {method:'POST', headers:{Prefer:'return=representation'}, body:JSON.stringify(w)});
+    return r && r[0];
+  },
+  async woProducts(){ return SB.rest('rpc/wo_products', {method:'POST', body:'{}'}); },
+  async woSiteIndex(){
+    const rows = await this._pageAll('rpc/wo_site_index?select=site_key,address1,city,zip,'+
+      'customer_name,all_names,last_activity&order=last_activity.desc.nullslast,site_key.asc');
+    const seen=new Set();
+    return rows.filter(r=>!seen.has(r.site_key)&&seen.add(r.site_key));
   },
   /* Pre-book (sql/57). The list read leaves the heavy columns (history,
      order note) behind — the call card fetches its one row whole. Paged:
@@ -3032,12 +3141,12 @@ async function boot(){
     }
   },40*60*1000);
   if(LIVE) setInterval(()=>{ if(State.user){
-    updateSuggBadge().catch(()=>{});
+    updateSuggBadge().catch(()=>{}); updateWoBadge();
     bidReminders().catch(()=>{});
     updatePrebookBadges().catch(()=>{});
   } }, 5*60*1000);
   await loadData();       // 2. data load may fail; the app survives it
-  updateSuggBadge().catch(()=>{});
+  updateSuggBadge().catch(()=>{}); updateWoBadge();
   bidReminders().catch(()=>{});
   updatePrebookBadges().catch(()=>{});
 }
@@ -3343,15 +3452,17 @@ function show(v){
   if(typeof BidPortal!=='undefined' && BidPortal && v!=='bids' && v!=='bidlist' &&
      !(typeof BidCal!=='undefined' && BidCal && v==='cal')) v='bids';
   if(typeof OfficePortal!=='undefined' && OfficePortal && v!=='cal') v='cal';
+  if(WoPortal) v='wo';                       // work-order-only sign-ins never leave their tab
   /* Crew/driver boards are calendar-only — except the bid+calendar role,
      whose read-only board sits BESIDE its bid tabs. */
   if(typeof Cal!=='undefined' && Cal.crew && v!=='cal' &&
      !(typeof BidCal!=='undefined' && BidCal)) v='cal';
   document.body.classList.toggle('calwide', v==='cal');
-  ['quote','bids','bidlist','quotes','cal','dash','rates','reports','todo','sugg','multi','prebook'].forEach(x=>$('#view-'+x).classList.toggle('hide', x!==v));
+  ['quote','bids','bidlist','quotes','wo','cal','dash','rates','reports','todo','sugg','multi','prebook'].forEach(x=>$('#view-'+x).classList.toggle('hide', x!==v));
   if(v==='quote')  renderSchedCalDebounced();
   if(v==='bids'){  fillBidProducts(); bdDraftRestore(); try{ bdTrashUI(); }catch(e){} }
   if(v==='bidlist') renderBidsList();
+  if(v==='wo')     renderWo();
   if(v==='cal')    renderCal();
   if(v==='quotes') renderQuotesList();
   if(v==='dash')   renderDash();
@@ -5104,6 +5215,20 @@ function initPickers(){
     heading:'Previous customers — or type a new one',
     onPick:r=>bidFillFromSite(r)
   });
+  /* ...and so does the work order form. */
+  attachPicker({
+    input:'#wo_address', results:'#wo_addrresults', wrap:'#wo_addrwrap',
+    allowFreeText:true, limit:40,
+    heading:'Previous job sites — or type a new address',
+    onPick:r=>woFillFromSite(r)
+  });
+  attachPicker({
+    input:'#wo_customer', results:'#wo_custresults', wrap:'#wo_custwrap',
+    allowFreeText:true, limit:40, leadWith:'customer',
+    filter:r=>!!(r.customer_name || r.all_names),
+    heading:'Previous customers — or type a new one',
+    onPick:r=>woFillFromSite(r)
+  });
 }
 
 /* ======================= DUPLICATE-CUSTOMER GUARD ========================
@@ -5458,22 +5583,41 @@ async function loadPeople(){
   }catch(e){}
   People.map=m; People.at=Date.now(); return m;
 }
-function enteredByTag(r){
-  const m=People.map; let who=null, key=String(r.created_by||'');
-  if(m && m.has(key)) who=m.get(key);
-  else if(r.rep_name){ const f=String(r.rep_name).split('@')[0];   // older rows / demo
-    who={name:f, first:f}; key=String(r.rep_name); }
+function personTag(key, who, title){
   if(!who || !who.first) return '';
+  key=String(key||'');
   let h=0; for(let i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))>>>0;
   const hue=[210,28,280,150,340,55,185,0][h%8];
-  return '<span class="tag" title="Entered by '+esc(who.name)+'" style="border-color:transparent;'+
+  return '<span class="tag" title="'+esc(title+' '+who.name)+'" style="border-color:transparent;'+
     'font-weight:600;color:#fff;background:hsl('+hue+',55%,42%)">'+esc(who.first)+'</span>';
+}
+function personOf(uid, email){
+  const m=People.map, key=String(uid||'');
+  if(m && m.has(key)) return {key, who:m.get(key)};
+  if(email){ const f=String(email).split('@')[0]; return {key:String(email), who:{name:f, first:f}}; }
+  return {key, who:null};
+}
+function enteredByTag(r){
+  const c=personOf(r.created_by, r.rep_name);          // rep_name: older rows / demo
+  let out=personTag(c.key, c.who, 'Entered by');
+  /* A quote that began as a work order shows who TOOK it first (sql/60). */
+  const w=r.work_order_id && People.wo && People.wo.get(String(r.work_order_id));
+  if(w){
+    const t=personOf(w.created_by, w.created_by_email);
+    if(t.who && t.key!==c.key)
+      out=personTag(t.key, t.who, 'Work order taken by')+
+        ' <span class="small muted" title="taken as a work order, then quoted">\u203a</span> '+out;
+  }
+  return out;
 }
 async function renderQuotesList(){
   const box=$('#quoteslist');
   box.innerHTML='<div class="empty"><span class="spin"></span></div>';
   let rows=[]; try{ rows=await DB.listQuotes(); }catch(e){ box.innerHTML='<div class="note bad">'+esc(e.message)+'</div>'; return; }
   await loadPeople();
+  if(DB.listWorkOrders && rows.some(r=>r.work_order_id)){
+    try{ People.wo=new Map(((await DB.listWorkOrders())||[]).map(w=>[String(w.id), w])); }catch(e){}
+  }
   quotesListHash = JSON.stringify(rows);
   $('#qcount').textContent = rows.length ? '\u00b7 '+rows.length : '';
   if(!rows.length){ box.innerHTML='<div class="empty">No quotes saved yet.'+
@@ -5790,6 +5934,7 @@ async function openQuote(r){
   renderMeas(); renderPhotos();
   State.fromBidId = r.bid_id || null;
   State.fromPrebookId = null;      // pbStartQuote re-arms it after opening
+  State.fromWoId = r.work_order_id || null;
   State.bidNotes = r.bid_notes || null;
   if(State.fromBidId){
     /* The bid's photos arrive a moment later — by then the rep may have
@@ -9691,14 +9836,16 @@ async function detectRole(){
   if(!LIVE || !State.user || DB.mode==='demo') return null;
   const ask = fn => SB.rest('rpc/'+fn, {method:'POST', body:'{}'})
     .then(v=>v===true).catch(()=>false);
-  const [o,d,b,bc] = await Promise.all([
+  const [o,d,b,bc,w] = await Promise.all([
     ask('is_office_user'), ask('is_driver_user'), ask('is_bid_only_user'),
-    ask('is_bid_cal_user')]);
-  return o ? 'office' : d ? 'driver' : b ? 'bid' : bc ? 'bidcal' : null;
+    ask('is_bid_cal_user'), ask('is_work_order_user')]);
+  return o ? 'office' : d ? 'driver' : b ? 'bid' : bc ? 'bidcal' : w ? 'wo' : null;
 }
 function applyCrewMode(){
   /* A database-locked role OWNS the view — the hash cannot break out. */
   const role = State.role || null;
+  if(role==='wo'){ exitCrewMode(); exitDriverMode(); exitBidMode(); exitOfficeMode(); enterWoMode(); return; }
+  exitWoMode();
   if(role==='office'){ exitCrewMode(); exitDriverMode(); exitBidMode(); enterOfficeMode(); return; }
   if(role==='driver'){ exitBidMode(); exitOfficeMode(); enterDriverMode(); return; }
   if(role==='bid'){ exitCrewMode(); exitDriverMode(); exitOfficeMode(); enterBidMode(); return; }
@@ -9710,6 +9857,297 @@ function applyCrewMode(){
   else if(/(^|#|&)bidcal/.test(location.hash)){ exitCrewMode(); exitDriverMode(); exitOfficeMode(); enterBidMode({cal:true}); }
   else if(/(^|#|&)bid/.test(location.hash)){ exitCrewMode(); exitDriverMode(); exitOfficeMode(); enterBidMode(); }
   else { exitCrewMode(); exitDriverMode(); exitBidMode(); exitOfficeMode(); }
+}
+
+/* ============================ work orders =================================
+   Intake -> review -> bid or quote (sql/60, per Taylor 2026-12-04). An
+   intake rep fills the form; the row waits with status 'new'. A quoting rep
+   converts it: "to bid" creates the bid at once (work order -> converted);
+   "to quote" fills a fresh quote and the work order is marked converted when
+   that quote is first SAVED (an abandoned quote leaves it waiting). Close
+   parks it with an optional reason; Reopen brings it back. */
+var WoPortal = false;                       // var: show() may read it before this line runs
+const WO_TF = [['asap','ASAP'],['2weeks','Within 2 weeks'],['month','Within a month'],
+               ['1to3','1 to 3 months'],['flexible','Flexible — no rush']];
+const woTfLabel = k => { const f=WO_TF.find(x=>x[0]===k); return f ? f[1] : (k||'not said'); };
+const woTfRank  = k => { const i=WO_TF.findIndex(x=>x[0]===k); return i<0 ? 9 : i; };
+const WoSt = { editId:null };
+function enterWoMode(){
+  WoPortal = true;
+  document.body.classList.add('womode');
+  /* The quote form's site list is locked for this sign-in; the intake
+     lookup gets names and addresses only (rpc wo_site_index). */
+  if(DB.woSiteIndex) DB.woSiteIndex().then(rows=>{
+    if(WoPortal && rows && rows.length) State.index=rows; }).catch(()=>{});
+  show('wo');
+}
+function exitWoMode(){
+  if(!WoPortal) return;
+  WoPortal = false;
+  document.body.classList.remove('womode');
+}
+async function fillWoProducts(){
+  const sel=$('#wo_product'); if(!sel || sel.options.length>1 || sel._filling) return;
+  sel._filling=true;
+  try{
+    let names=((State.ref&&State.ref.rate_card)||[]).filter(r=>r.active!==false).map(r=>r.product);
+    if(!names.length && DB.woProducts){
+      try{ names=((await DB.woProducts())||[]).map(r=>(r&&r.product)||r).filter(Boolean); }catch(e){}
+    }
+    names.forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; sel.appendChild(o); });
+    if(sel._want){ sel.value=sel._want; sel._want=null; }
+  }finally{ sel._filling=false; }
+}
+function woMsg(t,bad){ const b=$('#wo_msg'); if(!b) return;
+  b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
+function woPayload(){
+  const y=parseFloat($('#wo_yards').value);
+  return {
+    customer_name: $('#wo_customer').value.trim()||null,
+    phone:         $('#wo_phone').value.trim()||null,
+    email:         $('#wo_email').value.trim()||null,
+    address_raw:   $('#wo_address').value.trim()||null,
+    city:          $('#wo_city').value.trim()||null,
+    zip:           $('#wo_zip').value.trim()||null,
+    product:       $('#wo_product').value||null,          // null = not specified
+    yards:         (y>0 ? y : null),                      // null = not known
+    timeframe:     $('#wo_timeframe').value||null,
+    wanted_date:   $('#wo_date').value||null,
+    notes:         $('#wo_notes').value.trim()||null
+  };
+}
+function woReset(){
+  WoSt.editId=null;
+  ['wo_customer','wo_phone','wo_email','wo_address','wo_city','wo_zip','wo_yards','wo_date','wo_notes']
+    .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
+  $('#wo_product').value=''; $('#wo_timeframe').value='';
+  $('#wo_formtitle').textContent='New work order';
+  $('#wo_save').textContent='Send for review';
+}
+function woEdit(w){
+  WoSt.editId=w.id;
+  $('#wo_customer').value=w.customer_name||''; $('#wo_phone').value=fmtPhoneTyped(w.phone||'');
+  $('#wo_email').value=w.email||''; $('#wo_address').value=w.address_raw||'';
+  $('#wo_city').value=w.city||''; $('#wo_zip').value=w.zip||'';
+  const sel=$('#wo_product');
+  if(w.product && ![...sel.options].some(o=>o.value===w.product)){
+    const o=document.createElement('option'); o.value=w.product; o.textContent=w.product; sel.appendChild(o); }
+  sel.value=w.product||'';
+  $('#wo_yards').value=(w.yards==null?'':w.yards);
+  $('#wo_timeframe').value=w.timeframe||''; $('#wo_date').value=w.wanted_date||'';
+  $('#wo_notes').value=w.notes||'';
+  $('#wo_formtitle').textContent='Editing a work order';
+  $('#wo_save').textContent='Save changes';
+  woMsg('');
+  try{ $('#wo_customer').scrollIntoView({block:'center'}); }catch(e){}
+}
+async function woSave(){
+  const pl=woPayload();
+  if(!pl.customer_name){ woMsg('Add the customer’s name.', true); return; }
+  if(!pl.phone && !pl.email){ woMsg('Add a phone number or an email so the rep can reach them.', true); return; }
+  if(!pl.timeframe && !pl.wanted_date){ woMsg('Pick how soon they are looking to have it done.', true); return; }
+  const btn=$('#wo_save'); btn.disabled=true;
+  try{
+    const id=WoSt.editId;
+    if(!id){
+      pl.created_by=(State.user&&State.user.id)||undefined;
+      pl.created_by_email=(State.user&&State.user.email)||null;
+      if(pl.created_by===undefined) delete pl.created_by;
+    }
+    const saved=await DB.saveWorkOrder(pl, id);
+    if(DB.mode!=='demo' && !saved) throw new Error(id
+      ? 'Could not save — it may already have been picked up for review.'
+      : 'Nothing came back from the database.');
+    woReset();
+    woMsg(id ? 'Work order updated.' : 'Sent — it is waiting for review.', false);
+    renderWo(); updateWoBadge();
+  }catch(e){
+    woMsg('⚠ Not saved: '+(/work_orders/.test(e.message||'')
+      ? 'the work orders table is missing — run sql/60 in Supabase.' : (e.message||'save failed')), true);
+  }finally{ btn.disabled=false; }
+}
+/* Picking a known site fills the contact block — it never replaces a
+   customer name or phone the rep has already typed. */
+async function woFillFromSite(r){
+  $('#wo_address').value=r.address1||''; $('#wo_city').value=r.city||''; $('#wo_zip').value=r.zip||'';
+  if(r.customer_name && !$('#wo_customer').value.trim()) $('#wo_customer').value=r.customer_name;
+  try{
+    const h=await DB.siteHistory(r.site_key);
+    const cu=(h&&h.customer)||null, st=(h&&h.site)||null, fq=(h&&h.quotes&&h.quotes[0])||null;
+    const ph=pickPhone([fq&&fq.phone, cu&&cu.phone, st&&st.phone].find(x=>x&&String(x).trim())||'');
+    if(ph && !$('#wo_phone').value.trim()) $('#wo_phone').value=ph;
+  }catch(e){}
+}
+function woWho(w){
+  const m=(typeof People!=='undefined' && People.map) || null;
+  if(m && m.has(String(w.created_by))) return m.get(String(w.created_by)).first;
+  const f=String(w.created_by_email||'').split('@')[0];
+  return f || 'intake';
+}
+/* What rides onto the bid / quote: the facts a rep needs, then the notes. */
+function woSummary(w){
+  const lines=['Work order taken by '+woWho(w)+' on '+dfmt(String(w.created_at||'').slice(0,10))+'.',
+    'Wants it: '+woTfLabel(w.timeframe)+(w.wanted_date?' (date given: '+dfmt(w.wanted_date)+')':''),
+    'Volume: '+(w.yards!=null ? w.yards+' yd (customer’s figure)' : 'not known'),
+    'Product: '+(w.product||'not specified')];
+  if(w.email) lines.push('Email: '+w.email);
+  return lines.join('\n')+(w.notes ? '\n\n'+w.notes : '');
+}
+function woStamp(extra){
+  return Object.assign({reviewed_by:(State.user&&State.user.email)||null,
+    reviewed_at:new Date().toISOString()}, extra);
+}
+async function woConvertBid(w){
+  const payload={ customer_name:w.customer_name||null, phone:w.phone||null,
+    address_raw:w.address_raw||null, city:w.city||null, zip:w.zip||null,
+    product:w.product||null, notes:woSummary(w),
+    created_by:(State.user&&State.user.email)||null, work_order_id:w.id };
+  let b=null;
+  try{ b=await DB.saveBid(payload); }
+  catch(e){ toast(/work_order_id/i.test(e.message||'') ? 'Run sql/60 in Supabase first.' : e.message, true); return; }
+  if(!b){ toast('The bid was not saved.', true); return; }
+  try{ await DB.saveWorkOrder(woStamp({status:'converted', converted_to:'bid', bid_id:b.id}), w.id); }catch(e){}
+  updateWoBadge();
+  openBid(b);
+  toast('Bid started from the work order — the customer’s details and notes are on the worksheet.', false);
+}
+async function woConvertQuote(w){
+  $('#newquote').click(); show('quote');
+  $('#q_customer').value=w.customer_name||''; $('#q_phone').value=fmtPhoneTyped(w.phone||'');
+  $('#q_email').value=w.email||'';
+  $('#q_address').value=w.address_raw||''; $('#q_city').value=w.city||''; $('#q_zip').value=w.zip||'';
+  if(w.product && !$('#q_product').disabled &&
+     [...$('#q_product').options].some(o=>o.value===w.product)) $('#q_product').value=w.product;
+  if(w.yards!=null && Number(w.yards)>0) $('#q_yards').value=w.yards;
+  if(w.wanted_date) $('#q_scheddate').value=w.wanted_date;
+  /* Same rule as bid notes: the summary lands in Site notes, where the rep
+     trims anything the crew does not need before saving. */
+  const sn=$('#q_sitenotes');
+  if(sn){ sn.value=woSummary(w); try{ snGrow(); }catch(e){} }
+  State.fromWoId=w.id;
+  try{ recalc(); }catch(e){}
+  msg('Work order loaded — '+woTfLabel(w.timeframe)+
+    (w.yards!=null?'':'; the volume is NOT known, the 15 yd shown is only the default')+
+    '. It is marked handled when this quote is saved.', false);
+}
+async function woClose(w){
+  const why=prompt('Close this work order without a bid or quote?\n\nReason (optional):','');
+  if(why===null) return;
+  try{ await DB.saveWorkOrder(woStamp({status:'closed', close_reason:why.trim()||null}), w.id); }
+  catch(e){ toast(e.message, true); return; }
+  renderWo(); updateWoBadge();
+}
+async function woReopen(w){
+  try{ await DB.saveWorkOrder({status:'new', converted_to:null, close_reason:null,
+    reviewed_by:null, reviewed_at:null}, w.id); }
+  catch(e){ toast(e.message, true); return; }
+  renderWo(); updateWoBadge();
+}
+function woCard(w, review){
+  const c=el('div','wocard');
+  const me=State.user && String(State.user.id)===String(w.created_by);
+  const urgent=w.timeframe==='asap';
+  const contact=[w.phone?fmtPhoneTyped(w.phone):'', w.email||''].filter(Boolean).join(' · ');
+  const addr=[w.address_raw, w.city, w.zip].filter(Boolean).join(', ');
+  let status='';
+  if(w.status==='converted')
+    status='<span class="tag g">'+(w.converted_to==='bid'
+      ? (w.quote_id?'made into a bid, then quoted':'made into a bid') : 'made into a quote')+'</span>';
+  else if(w.status==='closed')
+    status='<span class="tag d">closed</span>'+(w.close_reason?' <span class="small muted">'+esc(w.close_reason)+'</span>':'');
+  else status='<span class="tag w">waiting for review</span>';
+  c.innerHTML=
+    '<div class="wohead"><div><b>'+esc(w.customer_name||'(no name)')+'</b>'+
+      (contact?' <span class="small muted">'+esc(contact)+'</span>':'')+'</div>'+
+      '<div class="small muted">'+esc(woWho(w))+' · '+esc(dfmt(String(w.created_at||'').slice(0,10)))+'</div></div>'+
+    (addr?'<div class="small" style="margin-top:2px">'+esc(addr)+'</div>':'')+
+    '<div class="wofacts small">'+
+      '<span><span class="muted">How soon:</span> <span class="tag '+(urgent?'d':'')+'">'+esc(woTfLabel(w.timeframe))+'</span>'+
+        (w.wanted_date?' '+esc(dfmt(w.wanted_date)):'')+'</span>'+
+      '<span><span class="muted">Product:</span> '+esc(w.product||'Not specified')+'</span>'+
+      '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>'+
+      '<span>'+status+'</span>'+
+    '</div>'+
+    (w.notes?'<div class="wonotes small">'+esc(w.notes)+'</div>':'');
+  const act=el('div','woact');
+  const mk=(label,style,fn)=>{ const b=el('button','btn ghost sm'); b.type='button'; b.textContent=label;
+    if(style) b.style.cssText=style;
+    b.onclick=async()=>{ b.disabled=true; try{ await fn(); }finally{ b.disabled=false; } };
+    act.appendChild(b); return b; };
+  if(w.status==='new'){
+    if(review){
+      mk('Convert to bid','color:var(--warn);border-color:var(--warn)',()=>woConvertBid(w));
+      mk('Convert to quote','color:var(--good);border-color:var(--good)',()=>woConvertQuote(w));
+      mk('Close','',()=>woClose(w));
+    }
+    if(me || review) mk('Edit','',async()=>woEdit(w));
+  }else if(review){
+    if(w.quote_id) mk('Open quote','color:var(--good);border-color:var(--good)',async()=>{
+      let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
+      if(r) openQuote(r); else toast('That quote was not found.', true); });
+    else if(w.bid_id) mk('Open bid','',async()=>{
+      let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
+      if(b) openBid(b); else toast('That bid was not found.', true); });
+    if(w.status==='closed') mk('Reopen','',()=>woReopen(w));
+  }
+  if(act.children.length) c.appendChild(act);
+  return c;
+}
+async function renderWo(){
+  const box=$('#wo_list'); if(!box) return;
+  fillWoProducts();
+  const review=!WoPortal;
+  $('#wo_listtitle').textContent = review ? 'Work orders to review' : 'My work orders';
+  /* a reviewer comes here for the queue, an intake rep for the form */
+  { const lc=box.closest('.card'), fc=$('#wo_save').closest('.card'), g=lc&&lc.parentNode;
+    if(g && fc && g.firstElementChild!==(review?lc:fc)) g.insertBefore(review?lc:fc, g.firstElementChild); }
+  let rows=[];
+  try{ rows=(await DB.listWorkOrders())||[]; }
+  catch(e){
+    box.innerHTML='<div class="note bad">'+esc(/work_orders/.test(e.message||'')
+      ? 'The work orders table is missing — run sql/60 in Supabase.' : e.message)+'</div>';
+    return;
+  }
+  try{ await loadPeople(); }catch(e){}
+  const open=rows.filter(w=>w.status==='new').sort((a,b)=>
+    (woTfRank(a.timeframe)-woTfRank(b.timeframe)) ||
+    String(a.created_at||'').localeCompare(String(b.created_at||'')));
+  const done=rows.filter(w=>w.status!=='new').slice(0,40);
+  $('#wo_count').textContent = open.length ? '· '+open.length+' waiting' : '';
+  box.innerHTML='';
+  const head=(t,n)=>{ const h=el('div','kv'); h.style.cssText='border:0;padding:4px 0 8px';
+    h.innerHTML='<span class="k" style="font-weight:600;color:var(--ink)">'+esc(t)+
+      ' <span class="tag">'+n+'</span></span>'; return h; };
+  box.appendChild(head('Waiting for review', open.length));
+  if(!open.length) box.appendChild(el('div','empty small', review
+    ? 'Nothing waiting — new work orders land here.' : 'Nothing waiting. Fill in the form to send one.'));
+  open.forEach(w=>box.appendChild(woCard(w, review)));
+  if(done.length){
+    const h2=head('Handled — most recent', done.length); h2.style.paddingTop='14px';
+    box.appendChild(h2);
+    done.forEach(w=>box.appendChild(woCard(w, review)));
+  }
+}
+/* The red count on the Work Orders tab: how many are waiting for review. */
+async function updateWoBadge(){
+  const dot=$('#wodot'); if(!dot) return;
+  let n=0;
+  if(!WoPortal && DB.listWorkOrders && (DB.mode==='demo' || State.user)){
+    try{ n=((await DB.listWorkOrders())||[]).filter(w=>w.status==='new').length; }catch(e){ n=0; }
+  }
+  dot.textContent=n||''; dot.classList.toggle('hide', !n);
+}
+function woWire(){
+  if(!$('#wo_save')) return;
+  $('#wo_save').onclick=woSave;
+  $('#wo_clear').onclick=()=>{ woReset(); woMsg(''); };
+  $('#wo_phone').addEventListener('blur', ()=>{
+    const v=$('#wo_phone').value; if(v.trim()) $('#wo_phone').value=fmtPhoneTyped(v); });
+  /* someone else sends one while the reviewer has the app open */
+  setInterval(()=>{ updateWoBadge();
+    if(!$('#view-wo').classList.contains('hide') && !WoSt.editId &&
+       document.activeElement && !document.activeElement.closest('#view-wo .card')) renderWo();
+  }, 120000);
 }
 
 /* ============================ bids tab ====================================
@@ -10312,6 +10750,7 @@ async function convertBid(id){
     slotDurTouched=false;
   }
   State.fromBidId=b.id; State.bidNotes=b.notes||null;
+  if(b.work_order_id) State.fromWoId=b.work_order_id;
   /* Bid notes ride to the CREW now (per Taylor 2026-12-06, reversing the
      old rep-only rule): they copy into Site notes — which already reach
      the crew card and the Google event body — where the rep can trim
@@ -12050,6 +12489,7 @@ async function saveQuote(status, opts){
   /* Site visit rides the quote row (sql/27); the bid link (sql/29) too. */
   Object.assign(q, svPayload());
   q.bid_id = State.fromBidId || null;
+  if(State.fromWoId) q.work_order_id = State.fromWoId;   // sql/60; only sent when there is one
   q.bid_notes = State.bidNotes || null;
   q.batch_id = State.batchId || null;
   /* Hold and Schedule SETTLE the date, so they clear TBD; the ⏳ TBD
@@ -12118,6 +12558,14 @@ async function saveQuote(status, opts){
         const cv8=$('#bd_convert'); if(cv8) cv8.classList.add('hide');
         bdState('· editing a saved bid (already quoted)');
       }
+    }
+    /* A quote that came from a work order (straight, or through its bid)
+       marks the work order handled (never blocks the quote save). */
+    if(State.fromWoId && saved && saved.id){
+      try{ await DB.saveWorkOrder(Object.assign({status:'converted', quote_id:saved.id},
+        State.fromBidId ? {} : {converted_to:'quote'},
+        {reviewed_by:(State.user&&State.user.email)||null, reviewed_at:new Date().toISOString()}),
+        State.fromWoId); updateWoBadge(); }catch(e){}
     }
     /* A quote started from a pre-book reservation links back to it; once
        it is held or scheduled the reservation is "quoted" and its dashed
@@ -12454,7 +12902,7 @@ function wire(){
     State.fromBidId=null; State.bidNotes=null; renderBidRef();
     State.qcalc=[]; try{ const bx=$('#qcalcbox'); if(bx) bx.classList.add('hide');
       qcalcRender(); }catch(e){}
-    State.fromPrebookId=null;
+    State.fromPrebookId=null; State.fromWoId=null;
     State.batchId=null; try{ renderBatchPanel(); }catch(e){}
     svReset();
     autoFill={drive:true,blow:true,prep:true}; renderHistory(); recalc();
@@ -12539,6 +12987,7 @@ function wire(){
     bdChanged();
     pm.textContent=files.length+' photo'+(files.length>1?'s':'')+' on the bid.';
   });
+  woWire();
   $('#bd_convert').onclick=async()=>{
     if(!BidSt.id) return;
     const btn=$('#bd_convert'); btn.disabled=true;
@@ -12680,7 +13129,7 @@ function wire(){
       $('#autherr').innerHTML='';
       $('#authdlg').close();
       await loadData();          // re-read now that we have a token
-      updateSuggBadge().catch(()=>{});
+      updateSuggBadge().catch(()=>{}); updateWoBadge();
       bidReminders().catch(()=>{});
       PB.missing=null; PB.t=0; updatePrebookBadges().catch(()=>{});
     }catch(err){ $('#autherr').innerHTML='<div class="note bad">'+esc(err.message)+'</div>'; }
