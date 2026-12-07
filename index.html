@@ -1619,7 +1619,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-04f-wo-custfill';   // shown in the header; check it after deploying
+const BUILD = '2026-12-07a-no-rep-tag';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -5634,10 +5634,6 @@ async function renderQuotesList(){
   const box=$('#quoteslist');
   box.innerHTML='<div class="empty"><span class="spin"></span></div>';
   let rows=[]; try{ rows=await DB.listQuotes(); }catch(e){ box.innerHTML='<div class="note bad">'+esc(e.message)+'</div>'; return; }
-  await loadPeople();
-  if(DB.listWorkOrders && rows.some(r=>r.work_order_id)){
-    try{ People.wo=new Map(((await DB.listWorkOrders())||[]).map(w=>[String(w.id), w])); }catch(e){}
-  }
   quotesListHash = JSON.stringify(rows);
   $('#qcount').textContent = rows.length ? '\u00b7 '+rows.length : '';
   if(!rows.length){ box.innerHTML='<div class="empty">No quotes saved yet.'+
@@ -5691,7 +5687,9 @@ async function renderQuotesList(){
         : '<span class="muted small">\u2014</span>';
       tr.innerHTML='<td class="mono small">'+esc((r.created_at||'').slice(0,10))+'</td>'+
         '<td class="small">'+esc(r.customer_name||'')+
-          '<br>'+enteredByTag(r)+'</td>'+
+          /* no rep tag here (per Taylor 2026-12-07: Ian is the primary
+             quote generator, so who entered it is not needed) */
+          '</td>'+
         '<td class="small">'+esc((r.address_raw||'').slice(0,34))+'</td>'+
         '<td class="small">'+esc(r.product||'')+'</td>'+
         '<td class="num">'+(r.yards??'')+'</td>'+
