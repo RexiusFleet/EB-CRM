@@ -847,6 +847,8 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             <div id="bd_measrows"></div>
             <div class="row" style="margin-top:6px;align-items:center">
               <button type="button" class="btn ghost sm" id="bd_measadd" style="flex:0 0 auto">+ Add area</button>
+              <button type="button" class="btn ghost sm" id="bd_zoneadd" style="flex:0 0 auto"
+                title="Group areas into a named sub zone that can have its own depth and product">+ Add sub zone</button>
               <button type="button" class="btn ghost sm hide" id="bd_measundo" style="flex:0 0 auto"
                 title="Bring back the last measurement line deleted from this bid (kept on this device for 30 days)">↩ Restore deleted line</button>
               <div class="small" id="bd_meastotal" style="align-self:center"></div>
@@ -1619,7 +1621,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-07a-no-rep-tag';   // shown in the header; check it after deploying
+const BUILD = '2026-12-10a-bid-subzones';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -5939,10 +5941,11 @@ async function openQuote(r){
       : ''; }
   SiteVisit.meas = (r.site_measurements && Array.isArray(r.site_measurements.areas))
     ? r.site_measurements.areas.map(a=>({label:a.label||'', l:a.l??'', w:a.w??'',
-        off:!!a.off,
+        off:!!a.off, zone:a.zone||'',
         /* sf saved from L×W stays derived on reopen; a typed sf stays typed */
         sf:(a.l>0 && a.w>0 && Math.abs(a.l*a.w - a.sf) < 1) ? '' : (a.sf??'')}))
     : [];
+  SiteVisit.zones = zonesIn(r.site_measurements && r.site_measurements.zones);
   SiteVisit.photos = Array.isArray(r.site_photos) ? r.site_photos.map(p=>Object.assign({},p)) : [];
   /* The photo pool starts over with every quote (2026-12-03, per Taylor:
      "the bid site visit section sometimes populates with another bid's
@@ -10295,10 +10298,10 @@ function woWire(){
    job (Evergreen Village) over it, the autosave PATCHED the old row, and
    the "new" bid was really a quoted bid still linked to Sam's quote — so
    it was missing from the pencil-in list and Convert opened Sam's quote. */
-const BidSt = { id:null, meas:[], photos:[], quoted:false, orig:null };
+const BidSt = { id:null, meas:[], zones:[], photos:[], quoted:false, orig:null };
 const bdNorm = v => String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function bidReset(){
-  BidSt.id=null; BidSt.meas=[]; BidSt.photos=[]; BidSt.quoted=false; BidSt.orig=null;
+  BidSt.id=null; BidSt.meas=[]; BidSt.zones=[]; BidSt.photos=[]; BidSt.quoted=false; BidSt.orig=null;
   ['bd_customer','bd_phone','bd_address','bd_city','bd_zip','bd_notes']
     .forEach(i=>{ const el2=$('#'+i); if(el2) el2.value=''; });
   const pr=$('#bd_product'); if(pr) pr.value='';
@@ -10345,7 +10348,7 @@ function bdSnapshot(){
   try{
     if(!bdHasContent()){ localStorage.removeItem(BD_DRAFT_KEY); return; }
     localStorage.setItem(BD_DRAFT_KEY, JSON.stringify({
-      id:BidSt.id, meas:BidSt.meas, photos:BidSt.photos, at:Date.now(),
+      id:BidSt.id, meas:BidSt.meas, zones:BidSt.zones, photos:BidSt.photos, at:Date.now(),
       f:{ customer:$('#bd_customer').value, phone:$('#bd_phone').value,
           address:$('#bd_address').value, city:$('#bd_city').value,
           zip:$('#bd_zip').value, product:$('#bd_product').value,
@@ -10446,6 +10449,7 @@ function bdDraftRestore(){
   try{
     BidSt.id=d.id||null;
     BidSt.meas=Array.isArray(d.meas)?d.meas:[];
+    BidSt.zones=Array.isArray(d.zones)?d.zones:[];
     BidSt.photos=Array.isArray(d.photos)?d.photos:[];
     $('#bd_customer').value=d.f.customer||''; $('#bd_phone').value=d.f.phone||'';
     $('#bd_address').value=d.f.address||''; $('#bd_city').value=d.f.city||'';
@@ -10495,20 +10499,98 @@ const BdTrash={
 };
 function bdTrashUI(){ const b=$('#bd_measundo');
   if(b) b.classList.toggle('hide', !BdTrash.mine().length); }
+/* ---- sub zones (per Taylor 2026-12-10) -----------------------------------
+   "The bid document to have the option to assign sub zones for the
+   calculations." A sub zone is a named group of measured areas that can
+   carry its OWN depth and its OWN product; left on "Same as bid" it follows
+   the worksheet's Depth and Product. Areas not in a zone do the same. A bid
+   with no zones calculates exactly as before.
+     zone  = {id, name, depth:''|'2'|'fill', product:''|name}   (in memory)
+     saved = measurements.zones [{id,name,depth_in,product,sqft,yards}],
+             measurements.areas[].zone, measurements.by_product
+   The yards are rounded UP to the half yard once per PRODUCT (each product
+   is its own load), and the total is the sum of those. */
+const BD_DEPTHS=['0.5','0.75','1','1.5','2','2.5','3','4','fill'];
+function zoneIdOk(zones, id){
+  id=String(id||'');
+  return id && (zones||[]).some(z=>String(z.id)===id) ? id : '';
+}
+function zonesIn(saved){
+  return Array.isArray(saved) ? saved.map(z=>({ id:String(z.id), name:z.name||'',
+    depth:(z.depth_in==null||z.depth_in==='') ? '' : (Number(z.depth_in)===0 ? 'fill' : String(z.depth_in)),
+    product:z.product||'' })) : [];
+}
+function zoneCalc(meas, zones, defDepthVal, defProduct){
+  const defFill = defDepthVal==='fill';
+  const defDepth = defFill ? 0 : (parseFloat(defDepthVal)||2);
+  const mk=z=>{
+    const own=!!(z && z.depth!=='' && z.depth!=null);
+    const fill = own ? (String(z.depth)==='fill' || Number(z.depth)===0) : defFill;
+    const depth = fill ? 0 : (own ? (parseFloat(z.depth)||defDepth) : defDepth);
+    return { id:z?String(z.id):'', name:z?(z.name||''):'', fill, depth,
+      ownDepth:own, ownProduct:!!(z&&z.product),
+      product:(z&&z.product)||defProduct||'', sqft:0, raw:0 };
+  };
+  const groups=(zones||[]).map(mk), byId=new Map(groups.map(g=>[g.id,g])), none=mk(null);
+  (meas||[]).forEach(m=>{ if(m.off) return;
+    (byId.get(String(m.zone||''))||none).sqft += svSqft(m); });
+  if(none.sqft>0 || !groups.length) groups.push(none);
+  const up=v=> v>0 ? Math.ceil(v*2)/2 : 0;
+  let sqft=0, fillSqft=0; const bp=new Map();
+  groups.forEach(g=>{
+    g.raw = g.fill ? 0 : g.sqft*(g.depth/12)/27;
+    sqft+=g.sqft; if(g.fill) fillSqft+=g.sqft;
+    if(g.sqft>0){ const e=bp.get(g.product)||{product:g.product, sqft:0, raw:0};
+      e.sqft+=g.sqft; e.raw+=g.raw; bp.set(g.product,e); }
+  });
+  const byProduct=[...bp.values()].map(e=>({product:e.product, sqft:Math.round(e.sqft), yards:up(e.raw)}));
+  return { sqft:Math.round(sqft), depth:defDepth,
+    yards:byProduct.reduce((t,e)=>t+e.yards, 0),
+    groups, byProduct, fillSqft:Math.round(fillSqft), zoned:!!((zones||[]).length) };
+}
+/* "2″ · Hemlock · 1,200 sq ft ≈ 7.4 yd" */
+function zoneLine(g){
+  const sf=Math.round(g.sqft);
+  return [ g.fill ? 'fill up' : g.depth+'″', g.product||'',
+    sf ? sf.toLocaleString()+' sq ft'+(g.fill ? '' : ' ≈ '+(Math.round(g.raw*10)/10)+' yd') : 'no areas yet'
+  ].filter(Boolean).join(' · ');
+}
+function zonesOut(zones, t){
+  if(!(zones||[]).length) return {};
+  return { zones: zones.map(z=>{ const g=(t.groups||[]).find(x=>x.id===String(z.id))||{};
+      return { id:String(z.id), name:z.name||'',
+        depth_in: (z.depth===''||z.depth==null) ? null : (z.depth==='fill' ? 0 : (parseFloat(z.depth)||null)),
+        product: z.product||null, sqft:Math.round(g.sqft||0), yards:Math.round((g.raw||0)*10)/10 }; }),
+    by_product: t.byProduct };
+}
+/* the breakdown the crew reads in Site notes */
+function zoneNotesText(saved, defProduct){
+  const zs=(saved&&saved.zones)||[]; if(!zs.length) return '';
+  const dflt=(saved.depth_in ? saved.depth_in+'″' : 'fill up');
+  return 'Sub zones:\n'+zs.filter(z=>z.sqft>0).map(z=>
+    '- '+(z.name||'Zone')+': '+Number(z.sqft).toLocaleString()+' sq ft, '+
+    (z.depth_in==null ? dflt : (Number(z.depth_in)===0 ? 'fill up' : z.depth_in+'″'))+
+    ((z.product||defProduct) ? ', '+(z.product||defProduct) : '')+
+    (z.yards>0 ? ' ≈ '+z.yards+' yd' : '')).join('\n')+
+    /* areas the rep left out of every zone still get blown */
+    ((rest=>rest>0 ? '\n- Other areas: '+rest.toLocaleString()+' sq ft, '+dflt : '')(
+      Math.round(Number(saved.sqft||0) - zs.reduce((a,z)=>a+Number(z.sqft||0), 0))));
+}
 function bidTotals(){
-  const sqft = BidSt.meas.reduce((t,m)=>t+(m.off?0:svSqft(m)), 0);
-  if($('#bd_depth').value==='fill')
-    return {sqft: Math.round(sqft), depth: 0, yards: 0};   // fill-up: rep sets yards
-  const depth = parseFloat($('#bd_depth').value)||2;
-  const yards = sqft>0 ? Math.ceil(sqft*(depth/12)/27*2)/2 : 0;
-  return {sqft: Math.round(sqft), depth, yards};
+  return zoneCalc(BidSt.meas, BidSt.zones, $('#bd_depth').value, $('#bd_product').value);
 }
 function renderBidMeas(){
   /* Sq ft is a READOUT now (per Taylor 2026-12-07): L × W computes it live
      (a legacy typed-sf row keeps its number until L/W are entered), and
      the "count" box pulls a row in or out of the volume math. */
   const box=$('#bd_measrows'); if(!box) return;
-  box.innerHTML = BidSt.meas.map((m,i)=>{
+  const zones=BidSt.zones||(BidSt.zones=[]);
+  const zsel=m=>!zones.length ? '' :
+    '<div style="flex:0 0 130px"><label class="f">Sub zone</label><select class="m_zone">'+
+    '<option value="">— none —</option>'+
+    zones.map((z,zi)=>'<option value="'+esc(z.id)+'"'+(String(m.zone||'')===String(z.id)?' selected':'')+
+      '>'+esc(z.name||('Zone '+(zi+1)))+'</option>').join('')+'</select></div>';
+  const rowHtml=(m,i)=>{
     const sf=Math.round(svSqft(m));
     return '<div class="row" style="margin-top:6px'+(m.off?';opacity:.55':'')+
     '" data-bmi="'+i+'">'+
@@ -10521,13 +10603,78 @@ function renderBidMeas(){
     '<div style="flex:0 0 92px"><label class="f">Sq ft</label>'+
       '<div class="m_sf mono" style="padding:9px 0;font-weight:600">'+
       (sf?sf.toLocaleString():'—')+'</div></div>'+
+    zsel(m)+
     '<label class="small" style="flex:0 0 auto;align-self:end;display:flex;gap:5px;'+
       'align-items:center;padding-bottom:11px" '+
       'title="Untick to leave this area OUT of the volume calculation">'+
       '<input type="checkbox" class="m_on"'+(m.off?'':' checked')+'> count</label>'+
     '<button type="button" class="btn ghost sm m_del" style="flex:0 0 auto;align-self:end" '+
       'title="Remove area">✕</button>'+
-    '</div>'; }).join('');
+    '</div>'; };
+  if(!zones.length){
+    box.innerHTML = BidSt.meas.map(rowHtml).join('');
+  }else{
+    const prods=[...$('#bd_product').options].map(o=>o.value).filter(Boolean);
+    const idx=BidSt.meas.map((m,i)=>i);
+    const inZone=id=>idx.filter(i=>zoneIdOk(zones, BidSt.meas[i].zone)===id);
+    box.innerHTML = zones.map((z,zi)=>{
+      const pl=prods.slice(); if(z.product && pl.indexOf(z.product)<0) pl.push(z.product);
+      return '<div class="bdzone" data-zi="'+zi+'" style="border:1px solid var(--line);'+
+        'border-left:4px solid var(--accent);border-radius:10px;padding:8px 10px;margin-top:10px;'+
+        'background:var(--panel-2)">'+
+        '<div class="row">'+
+        '<div style="flex:2"><label class="f">Sub zone</label><input type="text" class="z_name" '+
+          'placeholder="Front yard, Playground…" value="'+esc(z.name||'')+'"></div>'+
+        '<div><label class="f">Depth</label><select class="z_depth">'+
+          '<option value="">Same as bid</option>'+
+          BD_DEPTHS.map(d=>'<option value="'+d+'"'+(String(z.depth)===d?' selected':'')+'>'+
+            (d==='fill'?'Fill up':d+'"')+'</option>').join('')+'</select></div>'+
+        '<div style="flex:2"><label class="f">Product</label><select class="z_prod">'+
+          '<option value="">Same as bid</option>'+
+          pl.map(n=>'<option value="'+esc(n)+'"'+(z.product===n?' selected':'')+'>'+esc(n)+'</option>').join('')+
+          '</select></div>'+
+        '<button type="button" class="btn ghost sm z_del" style="flex:0 0 auto;align-self:end" '+
+          'title="Remove this sub zone — its areas stay on the bid, not in a zone">✕</button>'+
+        '</div>'+
+        inZone(String(z.id)).map(i=>rowHtml(BidSt.meas[i], i)).join('')+
+        '<div class="row" style="margin-top:6px;align-items:center">'+
+          '<button type="button" class="btn ghost sm z_add" style="flex:0 0 auto">+ Add area to this zone</button>'+
+          '<div class="small z_sub" data-zid="'+esc(z.id)+'" style="align-self:center"></div></div>'+
+        '</div>'; }).join('')+
+      (inZone('').length
+        ? '<div class="small muted" style="margin-top:12px">Not in a sub zone — these use the '+
+          'bid’s Depth and Product <span class="z_sub" data-zid=""></span></div>'+
+          inZone('').map(i=>rowHtml(BidSt.meas[i], i)).join('')
+        : '');
+    box.querySelectorAll('.bdzone').forEach(zb=>{
+      const z=zones[Number(zb.dataset.zi)];
+      const zupd=()=>{ z.name=zb.querySelector('.z_name').value;
+        z.depth=zb.querySelector('.z_depth').value; z.product=zb.querySelector('.z_prod').value;
+        renderBidTotal(); bdChanged(); };
+      zb.querySelector('.z_name').addEventListener('input', zupd);
+      /* the name shows in every area's zone picker: redraw once typing stops */
+      zb.querySelector('.z_name').addEventListener('change', ()=>renderBidMeas());
+      zb.querySelector('.z_depth').addEventListener('change', zupd);
+      zb.querySelector('.z_prod').addEventListener('change', zupd);
+      zb.querySelector('.z_add').onclick=()=>{
+        BidSt.meas.push({label:'',l:'',w:'',sf:'',zone:String(z.id)}); renderBidMeas(); bdChanged(); };
+      zb.querySelector('.z_del').onclick=()=>{
+        const btn=zb.querySelector('.z_del');
+        const used=!!(z.name || BidSt.meas.some(m=>String(m.zone||'')===String(z.id)));
+        if(used && btn.dataset.arm!=='1'){
+          btn.dataset.arm='1'; btn.textContent='sure?';
+          btn.style.color='var(--danger)'; btn.style.borderColor='var(--danger)';
+          clearTimeout(btn._t);
+          btn._t=setTimeout(()=>{ btn.dataset.arm='';
+            btn.textContent='✕'; btn.style.color=''; btn.style.borderColor=''; }, 3000);
+          return;
+        }
+        clearTimeout(btn._t);
+        BidSt.meas.forEach(m=>{ if(String(m.zone||'')===String(z.id)) m.zone=''; });
+        zones.splice(Number(zb.dataset.zi),1);
+        renderBidMeas(); bdChanged(); };
+    });
+  }
   box.querySelectorAll('[data-bmi]').forEach(row=>{
     const m = BidSt.meas[Number(row.dataset.bmi)];
     const upd = ()=>{ m.label=row.querySelector('.m_lbl').value;
@@ -10541,6 +10688,8 @@ function renderBidMeas(){
       renderBidTotal(); bdChanged(); };
     row.querySelectorAll('input').forEach(inp=>inp.addEventListener('input', upd));
     row.querySelector('.m_on').addEventListener('change', upd);
+    const zs=row.querySelector('.m_zone');
+    if(zs) zs.addEventListener('change', ()=>{ m.zone=zs.value; renderBidMeas(); bdChanged(); });
     row.querySelector('.m_del').onclick=()=>{
       /* Deleting a filled-in area takes TWO taps (per Taylor 2026-11-12:
          "confirm upon delete of the area items for bids") — the ✕ turns
@@ -10567,6 +10716,22 @@ function renderBidMeas(){
 function renderBidTotal(){
   const box=$('#bd_meastotal'); if(!box) return;
   const t=bidTotals();
+  /* each sub zone's own line */
+  document.querySelectorAll('#bd_measrows .z_sub').forEach(e9=>{
+    const g=t.groups.find(x=>x.id===String(e9.dataset.zid||''));
+    e9.textContent = g ? (e9.dataset.zid ? '' : '— ')+zoneLine(g) : '';
+  });
+  if(t.zoned){
+    box.innerHTML = t.sqft>0
+      ? '<b>'+t.sqft.toLocaleString()+' sq ft</b> ≈ <b>'+t.yards+' yd</b> in total'+
+        (t.byProduct.length>1 ? ' <span class="muted">('+esc(t.byProduct.map(e=>
+            (e.product||'no product')+' '+e.yards+' yd').join(' · '))+')</span>' : '')+
+        (t.fillSqft ? ' <span class="muted">· '+t.fillSqft.toLocaleString()+
+            ' sq ft is fill-up — no depth math, set on the quote</span>' : '')+
+        ' <span class="muted">— suggested when this bid becomes a quote</span>'
+      : '<span class="muted">Add areas to the sub zones and enter lengths and widths.</span>';
+    return;
+  }
   box.innerHTML = ($('#bd_depth').value==='fill' && t.sqft>0)
     ? '<b>'+t.sqft.toLocaleString()+' sq ft</b> · <span class="muted">Fill up — no depth '+
       'math; the yards get set on the quote</span>'
@@ -10614,10 +10779,11 @@ function bidPayload(){
     product: $('#bd_product').value||null,
     depth_in: $('#bd_depth').value==='fill' ? 0 : (parseFloat($('#bd_depth').value)||null),
     measurements: BidSt.meas.length
-      ? {areas: BidSt.meas.map(m=>({label:m.label||'', l:parseFloat(m.l)||null,
+      ? Object.assign({areas: BidSt.meas.map(m=>({label:m.label||'', l:parseFloat(m.l)||null,
           w:parseFloat(m.w)||null, sf:Math.round(svSqft(m)),
-          off:m.off?true:undefined})),
-         sqft:t.sqft, depth_in:t.depth, suggested_yards:t.yards}
+          off:m.off?true:undefined,
+          zone:zoneIdOk(BidSt.zones, m.zone)||undefined})),
+         sqft:t.sqft, depth_in:t.depth, suggested_yards:t.yards}, zonesOut(BidSt.zones, t))
       : null,
     photos: BidSt.photos.length
       ? BidSt.photos.map(p2=>({path:p2.path, name:p2.name, size:p2.size, at:p2.at,
@@ -10645,9 +10811,10 @@ function openBidFill(b){
   BidSt.orig={name:b.customer_name||'', addr:b.address_raw||''};
   BidSt.meas=(b.measurements&&Array.isArray(b.measurements.areas))
     ? b.measurements.areas.map(a=>({label:a.label||'', l:a.l??'', w:a.w??'',
-        off:!!a.off,
+        off:!!a.off, zone:a.zone||'',
         sf:(a.l>0&&a.w>0&&Math.abs(a.l*a.w-a.sf)<1)?'':(a.sf??'')}))
     : [];
+  BidSt.zones=zonesIn(b.measurements&&b.measurements.zones);
   BidSt.photos=Array.isArray(b.photos)?b.photos.map(x=>Object.assign({},x)):[];
   $('#bd_customer').value=b.customer_name||''; $('#bd_phone').value=fmtPhoneTyped(b.phone||'');
   $('#bd_address').value=b.address_raw||''; $('#bd_city').value=b.city||'';
@@ -10866,8 +11033,26 @@ async function convertBid(id){
   else if(b.depth_in) $('#q_depth').value=String(b.depth_in);
   const t=(b.measurements||{});
   SiteVisit.meas=(t.areas||[]).map(a=>({label:a.label||'', l:a.l??'', w:a.w??'',
-    off:!!a.off,
+    off:!!a.off, zone:a.zone||'',
     sf:(a.l>0&&a.w>0&&Math.abs(a.l*a.w-a.sf)<1)?'':(a.sf??'')}));
+  SiteVisit.zones=zonesIn(t.zones);
+  /* Sub zones (per Taylor 2026-12-10): the quote takes ONE total. With no
+     product on the bid itself, the quote starts on the zone product that
+     carries the most yards; the breakdown goes into Site notes so the crew
+     sees which zone gets what. */
+  const zProds=(t.by_product||[]).filter(e=>e.product);
+  if(SiteVisit.zones.length && !b.product && zProds.length && !$('#q_product').disabled){
+    const top=zProds.slice().sort((x,y)=>(y.yards||0)-(x.yards||0))[0].product;
+    if([...$('#q_product').options].some(o=>o.value===top)) $('#q_product').value=top;
+  }
+  if(SiteVisit.zones.length){
+    const zt=zoneNotesText(t, b.product);
+    const sn0=$('#q_sitenotes');
+    if(zt && sn0 && sn0.value.indexOf(zt)<0){
+      sn0.value=(sn0.value.trim()? sn0.value.trim()+'\n\n':'')+zt;
+      try{ snGrow(); }catch(e){}
+    }
+  }
   SiteVisit.pool=Array.isArray(b.photos)?b.photos.map(x=>Object.assign({},x)):[];
   SiteVisit.photos=SiteVisit.pool.map(x=>Object.assign({},x));   // all attached; untick in the panel
   if(t.suggested_yards>0) $('#q_yards').value=t.suggested_yards;
@@ -10895,7 +11080,10 @@ async function convertBid(id){
   renderBidRef();
   recalc();
   msg('Bid loaded'+(t.suggested_yards>0?' — '+t.suggested_yards+' yd suggested from '+
-    Number(t.sqft||0).toLocaleString()+' sq ft at '+(t.depth_in||2)+'&Prime;':'')+
+    Number(t.sqft||0).toLocaleString()+' sq ft'+
+      ((t.zones&&t.zones.length) ? ' across '+t.zones.length+' sub zone'+(t.zones.length===1?'':'s')+
+         ((t.by_product||[]).length>1 ? ' ('+(t.by_product||[]).length+' PRODUCTS — this quote prices them as one; check the product)' : '')
+       : ' at '+(t.depth_in||2)+'&Prime;'):'')+
     '. Everything from the walk-through is in the Bid / site visit panel on the left — '+
     'tap photos there to choose which ride to the crew\u2019s event. '+
     'Save/Hold/Schedule marks the bid quoted.', false);
@@ -10908,7 +11096,7 @@ function renderBidRef(){ renderBidPanel(); }
    site-photos, authenticated); the calendar script copies any photo without
    a drive_id into Google Drive at Hold/Schedule and attaches it to every
    event of the booking. Reps never touch Google — the script owns that. */
-const SiteVisit = { meas: [], photos: [], pool: [] };
+const SiteVisit = { meas: [], zones: [], photos: [], pool: [] };
 
 /* The crew-notes box grows to fit its text (per Taylor 2026-11-02: "the
    text box for crew notes on the quote expand ... hard to edit with the
@@ -10926,7 +11114,7 @@ function snGrow(){
 }
 
 function svReset(){
-  SiteVisit.meas = []; SiteVisit.photos = []; SiteVisit.pool = [];
+  SiteVisit.meas = []; SiteVisit.zones = []; SiteVisit.photos = []; SiteVisit.pool = [];
   const sn=$('#q_sitenotes'); if(sn) sn.value='';
   try{ snGrow(); }catch(e){}
   const on2=$('#oldnotes'); if(on2){ on2.classList.add('hide'); on2.innerHTML=''; }
@@ -10939,6 +11127,9 @@ function svSqft(m){
   return (l>0 && w>0) ? l*w : 0;
 }
 function svTotals(){
+  /* a quote whose measurements came with sub zones totals zone by zone */
+  if(SiteVisit.zones && SiteVisit.zones.length)
+    return zoneCalc(SiteVisit.meas, SiteVisit.zones, $('#q_depth').value, $('#q_product').value);
   const sqft = SiteVisit.meas.reduce((s,m)=>s+(m.off?0:svSqft(m)), 0);
   if($('#q_depth').value==='fill')
     return {sqft: Math.round(sqft), depth: 0, yards: 0};   // fill-up: rep sets yards
@@ -11197,16 +11388,38 @@ function renderBidPanel(){
   const mbox=$('#bp_meas'); const t=svTotals();
   if(SiteVisit.meas.length && t.sqft>0){
     const cur = parseFloat($('#q_yards').value)||0;
-    mbox.innerHTML = '<label class="f">Measurements</label>'+
-      SiteVisit.meas.map(m=>{
+    const measRow=m=>{
         const sf=Math.round(svSqft(m));
         return '<div class="kv" style="padding:3px 0'+(m.off?';opacity:.5':'')+
           '"><span class="k small">'+esc(m.label||'area')+
           ((parseFloat(m.l)>0&&parseFloat(m.w)>0)?' <span class="muted">'+m.l+' × '+m.w+' ft</span>':'')+
           (m.off?' <span class="muted">(not counted)</span>':'')+
           '</span><span class="v mono small">'+sf.toLocaleString()+' sq ft</span></div>';
-      }).join('')+
-      ($('#q_depth').value==='fill'
+      };
+    const zoned=!!(t.zoned && t.groups);
+    mbox.innerHTML = '<label class="f">Measurements</label>'+
+      (zoned
+        ? t.groups.map(g=>{
+            const rows=SiteVisit.meas.filter(m=>(zoneIdOk(SiteVisit.zones, m.zone)||'')===g.id);
+            if(!rows.length) return '';
+            return '<div style="margin-top:6px;border-left:3px solid var(--accent);padding-left:8px">'+
+              '<div class="small"><b>'+esc(g.id ? (g.name||'Sub zone') : 'Not in a sub zone')+'</b> '+
+              '<span class="muted">'+esc(zoneLine(g))+'</span></div>'+
+              rows.map(measRow).join('')+'</div>';
+          }).join('')
+        : SiteVisit.meas.map(measRow).join(''))+
+      (zoned
+        ? '<div class="small" style="margin-top:6px"><b>'+t.sqft.toLocaleString()+
+          ' sq ft</b> ≈ <b>'+t.yards+' yd</b> in total'+
+          (t.byProduct.length>1 ? ' <span class="muted">('+esc(t.byProduct.map(e=>
+              (e.product||'no product')+' '+e.yards+' yd').join(' · '))+')</span>' : '')+
+          (t.fillSqft ? ' <span class="muted">· '+t.fillSqft.toLocaleString()+' sq ft is fill-up, not in the yards</span>' : '')+' '+
+          (Math.abs(cur-t.yards)<0.01
+            ? '<span class="tag g">in the quote</span>'
+            : '<button type="button" class="btn ghost sm" id="bp_apply" '+
+              'style="margin-left:6px;padding:3px 10px">Use '+t.yards+' yd in the quote</button>')+
+          '</div>'
+        : $('#q_depth').value==='fill'
         ? '<div class="small" style="margin-top:6px"><b>'+t.sqft.toLocaleString()+
           ' sq ft</b> · <span class="muted">Fill up — no depth math; set the yards '+
           'directly</span></div>'
@@ -11338,10 +11551,11 @@ function svPayload(){
   return {
     site_notes: ($('#q_sitenotes')&&$('#q_sitenotes').value.trim())||null,
     site_measurements: SiteVisit.meas.length
-      ? {areas: SiteVisit.meas.map(m=>({label:m.label||'', l:parseFloat(m.l)||null,
+      ? Object.assign({areas: SiteVisit.meas.map(m=>({label:m.label||'', l:parseFloat(m.l)||null,
           w:parseFloat(m.w)||null, sf:Math.round(svSqft(m)),
-          off:m.off?true:undefined})),
-         sqft:t.sqft, depth_in:t.depth, suggested_yards:t.yards}
+          off:m.off?true:undefined,
+          zone:zoneIdOk(SiteVisit.zones, m.zone)||undefined})),
+         sqft:t.sqft, depth_in:t.depth, suggested_yards:t.yards}, zonesOut(SiteVisit.zones, t))
       : null,
     site_photos: SiteVisit.photos.length
       ? SiteVisit.photos.map(p=>({path:p.path, name:p.name, size:p.size, at:p.at,
@@ -13072,6 +13286,15 @@ function wire(){
     toast('↩ Measurement line restored — give the numbers a look.', false);
   };
   $('#bd_depth').addEventListener('change', renderBidTotal);
+  /* zones marked "same as bid" follow the bid's product and depth */
+  $('#bd_product').addEventListener('change', renderBidTotal);
+  $('#bd_zoneadd').onclick=()=>{
+    BidSt.zones.push({id:'z'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),
+      name:'', depth:'', product:''});
+    renderBidMeas(); bdChanged();
+    const last=[...document.querySelectorAll('#bd_measrows .z_name')].pop();
+    if(last) try{ last.focus(); }catch(e){}
+  };
   /* Every typed field on the worksheet feeds the autosave (the measurement
      rows and photos call bdChanged themselves). */
   ['bd_customer','bd_phone','bd_address','bd_city','bd_zip','bd_notes','bd_product','bd_depth']
