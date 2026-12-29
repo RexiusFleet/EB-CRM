@@ -265,10 +265,10 @@ tr:last-child td{border-bottom:0}
 .tgev.resizing{z-index:50;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 body.crewmode .tgev{font-size:13px}
 body.bidmode .bid-convert{display:none}
-/* Project request form: one compact column of titled sections, not a
-   page-wide sheet (per Taylor 2026-12-29: "more visible and not dragged out
-   so big"). Short answers get short boxes. */
-#pr_card{max-width:860px;border:2px solid var(--accent);box-shadow:var(--shadow)}
+/* Project request form: titled sections, full width (per Taylor
+   2026-12-29: tried an 860px column, then "make it full size again").
+   Short answers still get short boxes. */
+#pr_card{border:2px solid var(--accent);box-shadow:var(--shadow)}
 #pr_card .body{padding-top:6px}
 #pr_card .prsec{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin-top:10px;background:var(--panel-2)}
 #pr_card .prsec h4{margin:0 0 2px;font-family:var(--disp);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
@@ -1066,6 +1066,17 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <div class="pr-s"><label class="f">City</label><input type="text" id="pr_city" placeholder="Eugene"></div>
               <div class="pr-xs"><label class="f">ZIP</label><input type="text" id="pr_zip"></div>
             </div>
+            <div class="row">
+              <div class="pr-m"><label class="f">Who are we billing?</label>
+                <select id="pr_billing">
+                  <option value="department">Your department</option>
+                  <option value="customer">The customer directly</option>
+                </select></div>
+              <div class="pr-s" id="pr_billdeptbox"><label class="f">Department to bill</label>
+                <input type="text" id="pr_bill_dept" placeholder="34"></div>
+              <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
+                <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
+            </div>
           </div>
 
           <div class="prsec">
@@ -1086,10 +1097,8 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
                 </select></div>
             </div>
             <div class="row">
-              <div class="pr-s"><label class="f">Any additives?</label>
-                <select id="pr_add"><option value="no">No</option><option value="yes">Yes</option></select></div>
-              <div style="flex:3" id="pr_addbox" class="hide">
-                <label class="f">Which ones?</label>
+              <div style="flex:3" id="pr_addbox">
+                <label class="f">Additives?</label>
                 <div class="pr-checks">
                   <label><input type="checkbox" id="pr_add_seed"> Seed</label>
                   <label><input type="checkbox" id="pr_add_micro"> Microblend</label>
@@ -1137,10 +1146,10 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
                 <input type="text" id="pr_detailed_note" placeholder="Tight beds, edging along the walkways…"></div>
             </div>
             <div class="row">
-              <div class="pr-m"><label class="f">Will someone be onsite?</label>
-                <select id="pr_onsite"><option value="no">No</option><option value="yes">Yes</option></select></div>
-              <div style="flex:2" id="pr_onsitebox" class="hide"><label class="f">Their contact information</label>
-                <input type="text" id="pr_onsite_contact" placeholder="Name and phone"></div>
+              <div style="flex:2"><label class="f">Point of contact</label>
+                <input type="text" id="pr_poc_name" autocomplete="off" placeholder="Name"></div>
+              <div class="pr-m"><label class="f">Their number</label>
+                <input type="text" id="pr_poc_phone" autocomplete="off" placeholder="(541) 555-0100"></div>
             </div>
             <div class="row">
               <div style="flex:1"><label class="f">Access for our equipment?</label>
@@ -1148,23 +1157,8 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <div style="flex:1"><label class="f">How far from the truck?</label>
                 <input type="text" id="pr_distance" placeholder="Longest run about 100 ft"></div>
             </div>
-          </div>
-
-          <div class="prsec">
-            <h4>Billing and timing</h4>
             <div class="row">
-              <div class="pr-m"><label class="f">Who are we billing?</label>
-                <select id="pr_billing">
-                  <option value="department">Your department</option>
-                  <option value="customer">The customer directly</option>
-                </select></div>
-              <div class="pr-s" id="pr_billdeptbox"><label class="f">Department to bill</label>
-                <input type="text" id="pr_bill_dept" placeholder="34"></div>
-              <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
-                <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
-            </div>
-            <div class="row">
-              <div style="flex:2"><label class="f">When does it need to be completed?</label>
+              <div style="flex:2"><label class="f">When does the job need to be completed?</label>
                 <input type="text" id="pr_when" placeholder="By the end of the month — any Friday works"></div>
               <div class="pr-m"><label class="f">Needed by <span class="small muted">optional</span></label>
                 <input type="date" id="pr_date"></div>
@@ -1802,7 +1796,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29g-request-form-compact';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29h-request-form-layout';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10610,11 +10604,8 @@ const prYes = v => v==='yes' || v===true;
 function prMsg(t,bad){ const b=$('#pr_msg'); if(!b) return;
   b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
 function prToggle(){
-  const add=prYes($('#pr_add').value);
-  $('#pr_addbox').classList.toggle('hide', !add);
-  $('#pr_seedbox').classList.toggle('hide', !(add && $('#pr_add_seed').checked));
+  $('#pr_seedbox').classList.toggle('hide', !$('#pr_add_seed').checked);
   $('#pr_detailedbox').classList.toggle('hide', !prYes($('#pr_detailed').value));
-  $('#pr_onsitebox').classList.toggle('hide', !prYes($('#pr_onsite').value));
   const cust=$('#pr_billing').value==='customer';
   $('#pr_billdeptbox').classList.toggle('hide', cust);
   $('#pr_billcustbox').classList.toggle('hide', !cust);
@@ -10625,8 +10616,10 @@ function prDepthLabel(d){
 function prPayload(){
   const v=id=>$('#'+id).value.trim();
   const y=parseFloat($('#pr_yards').value), sf=parseFloat($('#pr_sqft').value);
-  const dv=$('#pr_depth').value, add=prYes($('#pr_add').value);
-  const seed=add && $('#pr_add_seed').checked;
+  /* additives: ticked boxes ARE the answer — none ticked means none */
+  const dv=$('#pr_depth').value;
+  const add=$('#pr_add_seed').checked || $('#pr_add_micro').checked || $('#pr_add_sock').checked || !!v('pr_add_other');
+  const seed=$('#pr_add_seed').checked;
   return {
     kind:'project_request',
     department: v('pr_dept')||null, project_no: v('pr_projno')||null,
@@ -10646,8 +10639,7 @@ function prPayload(){
         seed_mix: seed ? ($('#pr_seed_mix').value||null) : null },
       detailed: prYes($('#pr_detailed').value),
       detailed_note: prYes($('#pr_detailed').value) ? (v('pr_detailed_note')||null) : null,
-      onsite: prYes($('#pr_onsite').value),
-      onsite_contact: prYes($('#pr_onsite').value) ? (v('pr_onsite_contact')||null) : null,
+      poc_name: v('pr_poc_name')||null, poc_phone: v('pr_poc_phone')||null,
       access: v('pr_access')||null, distance: v('pr_distance')||null,
       billing: $('#pr_billing').value,
       bill_dept: $('#pr_billing').value==='department' ? (v('pr_bill_dept')||null) : null,
@@ -10659,13 +10651,13 @@ function prPayload(){
 function prReset(){
   WoSt.editId=null; WoSt.editKind=null; WoSt.newPr=false;
   ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_yards','pr_add_other',
-   'pr_nature','pr_sqft','pr_detailed_note','pr_onsite_contact','pr_access','pr_distance',
+   'pr_nature','pr_sqft','pr_detailed_note','pr_poc_name','pr_poc_phone','pr_access','pr_distance',
    'pr_bill_dept','pr_bill_contact','pr_when','pr_date','pr_custinfo']
     .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
   $('#pr_dept').value=WoSt.dept||'';
   $('#pr_product').value='';
-  $('#pr_depth').value='2'; $('#pr_add').value='no'; $('#pr_detailed').value='no';   // 2" is the standard install
-  $('#pr_onsite').value='no'; $('#pr_billing').value='department';
+  $('#pr_depth').value='2'; $('#pr_detailed').value='no';   // 2" is the standard install
+  $('#pr_billing').value='department';
   $('#pr_seed_by').value=''; $('#pr_seed_mix').value='';
   ['pr_add_seed','pr_add_micro','pr_add_sock'].forEach(i=>{ $('#'+i).checked=false; });
   PrSt.photos=[]; prPhotosDraw($('#pr_photos'), PrSt.photos, true);
@@ -10687,13 +10679,13 @@ function prEdit(w){
     ps.value = w.product || PR_OTHER; ps._want = w.product || PR_OTHER; }
   set('pr_yards',w.yards);
   set('pr_depth', w.depth_in==null ? '' : (Number(w.depth_in)===0 ? 'fill' : String(Number(w.depth_in))));
-  set('pr_add', a.any?'yes':'no');
   $('#pr_add_seed').checked=!!a.seed; $('#pr_add_micro').checked=!!a.microblend;
   $('#pr_add_sock').checked=!!a.erosion_sock; set('pr_add_other',a.other);
   set('pr_seed_by',a.seed_by); set('pr_seed_mix',a.seed_mix);
   set('pr_nature',w.notes); set('pr_sqft',q.sqft);
   set('pr_detailed', q.detailed?'yes':'no'); set('pr_detailed_note',q.detailed_note);
-  set('pr_onsite', q.onsite?'yes':'no'); set('pr_onsite_contact',q.onsite_contact);
+  /* requests sent before the point-of-contact boxes kept one "onsite contact" line */
+  set('pr_poc_name', q.poc_name || q.onsite_contact); set('pr_poc_phone', q.poc_phone);
   set('pr_access',q.access); set('pr_distance',q.distance);
   set('pr_billing', q.billing==='customer'?'customer':'department');
   set('pr_bill_dept',q.bill_dept); set('pr_bill_contact',q.bill_contact);
@@ -10716,7 +10708,6 @@ async function prSave(){
   if(!need(pl.notes, 'Describe the nature of the job.')) return;
   if(!need(!q.additives.seed || (q.additives.seed_by && q.additives.seed_mix),
      'For seed, pick who provides it and which blend.')) return;
-  if(!need(!q.onsite || q.onsite_contact, 'Add the onsite person’s contact information.')) return;
   if(!need(q.billing!=='department' || q.bill_dept, 'Add the department to bill.')) return;
   if(!need(q.billing!=='customer' || q.bill_contact, 'Add the customer’s billing contact.')) return;
   if(!need(q.when || pl.wanted_date, 'Say when the job needs to be completed.')) return;
@@ -10788,7 +10779,11 @@ function prLines(w){
   L.push(['Square footage', q.sqft ? Number(q.sqft).toLocaleString()+' sf' : 'Not given']);
   L.push(['Site plans / photos', (w.photos||[]).length ? (w.photos||[]).length+' attached' : 'None']);
   L.push(['Detailed job (extra time or edgers)', yn(q.detailed)+(q.detailed_note?' — '+q.detailed_note:'')]);
-  L.push(['Someone onsite', yn(q.onsite)+(q.onsite_contact?' — '+q.onsite_contact:'')]);
+  if(q.poc_name || q.poc_phone)
+    L.push(['Point of contact', [q.poc_name, q.poc_phone?fmtPhoneTyped(q.poc_phone):''].filter(Boolean).join(' · ')]);
+  else if(q.onsite!==undefined)                       // an older request
+    L.push(['Someone onsite', yn(q.onsite)+(q.onsite_contact?' — '+q.onsite_contact:'')]);
+  else L.push(['Point of contact', '—']);
   L.push(['Equipment access', q.access||'—']);
   L.push(['Distance from the truck', q.distance||'—']);
   L.push(['Billing', q.billing==='customer'
@@ -11003,8 +10998,10 @@ function prWire(){
     try{ pc.scrollIntoView({block:'start'}); $('#pr_dept').focus(); }catch(e){}
   };
   $('#pr_clear').onclick=()=>{ prReset(); prMsg(''); };
-  ['pr_add','pr_add_seed','pr_detailed','pr_onsite','pr_billing'].forEach(i=>
+  ['pr_add_seed','pr_detailed','pr_billing'].forEach(i=>
     $('#'+i).addEventListener('change', prToggle));
+  $('#pr_poc_phone').addEventListener('blur', ()=>{
+    const v9=$('#pr_poc_phone').value; if(v9.trim()) $('#pr_poc_phone').value=fmtPhoneTyped(v9); });
   $('#pr_photoadd').onclick=()=>{
     if(DB.mode==='demo'){ $('#pr_photomsg').textContent='demo mode — no file storage'; return; }
     if(!State.token){ $('#pr_photomsg').textContent='sign in first'; return; }
