@@ -294,7 +294,22 @@ body.womode #boot{display:none}
 .wocard .wohead{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .wocard .wofacts{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
 .wocard .wonotes{white-space:pre-wrap;border:1px dashed var(--line);border-radius:8px;padding:6px 9px;margin-top:8px;background:var(--panel-2)}
-.wocard .woact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.wocard .woact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.wocard{padding:0;overflow:hidden}
+.wocard .woline{padding:10px 12px;cursor:pointer}
+.wocard .woline:hover{background:var(--panel-2)}
+.wocard .woline:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.wocard .wochev{display:inline-block;width:12px;color:var(--accent)}
+.wocard.open{border-color:var(--accent);box-shadow:var(--shadow)}
+.wocard.open .woline{background:var(--panel-2);border-bottom:1px solid var(--line)}
+.wocard .wobody{padding:8px 14px 12px 30px}
+.wocard .woact2{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+/* label and answer both start at the left (per Taylor 2026-12-29) */
+.wodetail .wodl{display:flex;gap:14px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:flex-start}
+.wodetail .wodl:last-child{border-bottom:0}
+.wodetail .wodk{flex:0 0 250px;color:var(--muted);font-size:13px}
+.wodetail .wodv{flex:1;min-width:0;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:640px){.wodetail .wodl{flex-direction:column;gap:1px}.wodetail .wodk{flex:0 0 auto}}
 body.bidmode #tabs button{display:none}
 body.bidmode #tabs button[data-view="bids"],
 body.bidmode #tabs button[data-view="bidlist"]{display:inline-block}
@@ -441,6 +456,7 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
     <button data-view="reports">Reports</button>
     <button data-view="rates">Rate Card</button>
     <button data-view="sugg">Suggestions<span class="tabdot hide" id="suggdot"></span></button>
+    <button data-view="settings" class="hide" id="settingstab">Settings</button>
   </nav>
   <div class="userbox">
     <span class="pill" id="modepill">…</span>
@@ -1195,9 +1211,14 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             style="background:rgba(255,255,255,.16);color:#fff;border-color:transparent">+ New project request</button></h3>
         <div class="body"><div id="wo_list"><div class="empty"><span class="spin"></span></div></div></div>
       </div>
-      <!-- admins only: who sends work orders / project requests, and each
-           one's department (per Taylor 2026-12-29) -->
-      <div class="card hide" id="wo_admin">
+    </div>
+  </section>
+  <!-- ========================== SETTINGS (admins only) ================
+       Sign-ins and departments live here, not under Work Orders (per
+       Taylor 2026-12-29). -->
+  <section id="view-settings" class="hide">
+    <div class="grid" style="gap:16px">
+      <div class="card" id="wo_admin">
         <h3><span>Sign-ins and departments</span></h3>
         <div class="body">
           <div class="small muted" style="margin-bottom:8px">Set who sends project requests and which
@@ -1808,7 +1829,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29j-request-no-distance';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29k-queue-expand';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2099,6 +2120,7 @@ const SB = {
     return true;
   },
   signOut(){ RexiusAuth.clear(); State.token=null; State.user=null; State.isAdmin=false; State.ratesEditor=false;
+    try{ settingsTabSync(); }catch(e){}
     try{ localStorage.removeItem('rx_tok'); }catch(e){} }
 };
 
@@ -2536,7 +2558,7 @@ const LiveDB = {
           try{ p=await SB.rest('profiles?select=is_admin,rates_editor&id=eq.'+State.user.id); }
           catch(e40){ p=await SB.rest('profiles?select=is_admin&id=eq.'+State.user.id); }
         }
-        State.isAdmin=!!(p&&p[0]&&p[0].is_admin);
+        State.isAdmin=!!(p&&p[0]&&p[0].is_admin); try{ settingsTabSync(); }catch(e){}
         State.ratesEditor=!!(p&&p[0]&&p[0].rates_editor);
         State.officeCal=!!(p&&p[0]&&p[0].office_cal);
         try{ document.body.classList.toggle('officecal', State.officeCal); }catch(e9){}
@@ -3701,16 +3723,19 @@ function show(v){
      !(typeof BidCal!=='undefined' && BidCal && v==='cal')) v='bids';
   if(typeof OfficePortal!=='undefined' && OfficePortal && v!=='cal') v='cal';
   if(WoPortal) v='wo';                       // work-order-only sign-ins never leave their tab
+  settingsTabSync();
+  if(v==='settings' && !State.isAdmin) v='quote';   // Settings is for admins
   /* Crew/driver boards are calendar-only — except the bid+calendar role,
      whose read-only board sits BESIDE its bid tabs. */
   if(typeof Cal!=='undefined' && Cal.crew && v!=='cal' &&
      !(typeof BidCal!=='undefined' && BidCal)) v='cal';
   document.body.classList.toggle('calwide', v==='cal');
-  ['quote','bids','bidlist','quotes','wo','cal','dash','rates','reports','todo','sugg','multi','prebook'].forEach(x=>$('#view-'+x).classList.toggle('hide', x!==v));
+  ['quote','bids','bidlist','quotes','wo','cal','dash','rates','reports','todo','sugg','multi','prebook','settings'].forEach(x=>$('#view-'+x).classList.toggle('hide', x!==v));
   if(v==='quote')  renderSchedCalDebounced();
   if(v==='bids'){  fillBidProducts(); bdDraftRestore(); try{ bdTrashUI(); }catch(e){} }
   if(v==='bidlist') renderBidsList();
   if(v==='wo')     renderWo();
+  if(v==='settings') renderWoAdmin();
   if(v==='cal')    renderCal();
   if(v==='quotes') renderQuotesList();
   if(v==='dash')   renderDash();
@@ -10098,6 +10123,7 @@ async function detectRole(){
 function applyCrewMode(){
   /* A database-locked role OWNS the view — the hash cannot break out. */
   const role = State.role || null;
+  try{ settingsTabSync(); }catch(e){}
   if(role==='wo'){ exitCrewMode(); exitDriverMode(); exitBidMode(); exitOfficeMode(); enterWoMode(); return; }
   exitWoMode();
   if(role==='office'){ exitCrewMode(); exitDriverMode(); exitBidMode(); enterOfficeMode(); return; }
@@ -10433,8 +10459,18 @@ async function woReopen(w){
   catch(e){ toast(e.message, true); return; }
   renderWo(); updateWoBadge();
 }
+/* One line per work order / project request; CLICK THE LINE to open it in
+   place (per Taylor 2026-12-29: no pop-up window and no row of buttons on
+   the line). Every answer, the files, and Convert to bid / Convert to quote
+   are inside the opened panel. Which lines are open survives the list's own
+   refreshes (WoSt.open). Labels and answers both read from the left. */
+function woDetailHtml(lines){
+  return '<div class="wodetail">'+lines.map(x=>
+    '<div class="wodl"><span class="wodk">'+esc(x[0])+'</span><span class="wodv">'+esc(x[1])+'</span></div>').join('')+'</div>';
+}
 function woCard(w, review){
   const c=el('div','wocard');
+  const isReq=w.kind==='project_request', q=w.request||{};
   const me=State.user && String(State.user.id)===String(w.created_by);
   const urgent=w.timeframe==='asap';
   const contact=[w.phone?fmtPhoneTyped(w.phone):'', w.email||''].filter(Boolean).join(' · ');
@@ -10446,45 +10482,75 @@ function woCard(w, review){
   else if(w.status==='closed')
     status='<span class="tag d">closed</span>'+(w.close_reason?' <span class="small muted">'+esc(w.close_reason)+'</span>':'');
   else status='<span class="tag w">waiting for review</span>';
-  c.innerHTML=
-    '<div class="wohead"><div><b>'+esc(w.customer_name||'(no name)')+'</b>'+
-      (contact?' <span class="small muted">'+esc(contact)+'</span>':'')+'</div>'+
-      '<div class="small muted">'+esc(woWho(w))+' · '+esc(dfmt(String(w.created_at||'').slice(0,10)))+'</div></div>'+
-    (addr?'<div class="small" style="margin-top:2px">'+esc(addr)+'</div>':'')+
-    '<div class="wofacts small">'+
-      '<span><span class="muted">How soon:</span> <span class="tag '+(urgent?'d':'')+'">'+esc(woTfLabel(w.timeframe))+'</span>'+
+  const facts = isReq
+    ? '<span><span class="muted">Material:</span> '+esc(w.product||'Not specified')+'</span>'+
+      '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>'+
+      '<span><span class="muted">Depth:</span> '+esc(prDepthLabel(w.depth_in))+'</span>'+
+      (q.sqft?'<span><span class="muted">Area:</span> '+Number(q.sqft).toLocaleString()+' sf</span>':'')+
+      '<span><span class="muted">Needed:</span> '+esc([q.when, w.wanted_date?dfmt(w.wanted_date):''].filter(Boolean).join(' · ')||'not said')+'</span>'
+    : '<span><span class="muted">How soon:</span> <span class="tag '+(urgent?'d':'')+'">'+esc(woTfLabel(w.timeframe))+'</span>'+
         (w.wanted_date?' '+esc(dfmt(w.wanted_date)):'')+'</span>'+
       '<span><span class="muted">Product:</span> '+esc(w.product||'Not specified')+'</span>'+
-      '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>'+
-      '<span>'+status+'</span>'+
+      '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>';
+  const lines = isReq ? prLines(w) : [
+    ['Customer', w.customer_name||'—'], ['Contact', contact||'—'], ['Address', addr||'—'],
+    ['Product', w.product||'Not specified'], ['Volume', w.yards!=null?w.yards+' yd':'Not known'],
+    ['How soon', woTfLabel(w.timeframe)+(w.wanted_date?' · '+dfmt(w.wanted_date):'')],
+    ['Notes', w.notes||'—']];
+  c.innerHTML=
+    '<div class="woline" role="button" tabindex="0" aria-expanded="false" title="Click to open">'+
+      '<div class="wohead"><div><span class="wochev">▸</span> <b>'+esc(w.customer_name||'(no name)')+'</b>'+
+        (isReq
+          ? ' <span class="tag" style="border-color:var(--accent);color:var(--accent)">Department request</span>'+
+            (w.department?' <span class="small muted">'+esc(w.department)+'</span>':'')+
+            (w.project_no?' <span class="small mono muted">#'+esc(w.project_no)+'</span>':'')
+          : (contact?' <span class="small muted">'+esc(contact)+'</span>':''))+'</div>'+
+        '<div class="small muted">'+esc(woWho(w))+' · '+esc(dfmt(String(w.created_at||'').slice(0,10)))+'</div></div>'+
+      (addr?'<div class="small" style="margin-top:2px;padding-left:18px">'+esc(addr)+'</div>':'')+
+      '<div class="wofacts small" style="padding-left:18px">'+facts+'<span>'+status+'</span></div>'+
     '</div>'+
-    (w.notes?'<div class="wonotes small">'+esc(w.notes)+'</div>':'');
-  const act=el('div','woact');
-  c.appendChild(act);
-  if(w.kind==='project_request') prDecorate(c, w, status);
-  const mk=(label,style,fn)=>{ const b=el('button','btn ghost sm'); b.type='button'; b.textContent=label;
+    '<div class="wobody hide">'+woDetailHtml(lines)+
+      '<div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>'+
+      '<div class="woact"></div><div class="woact2 small"></div>'+
+    '</div>';
+  const line=c.querySelector('.woline'), body=c.querySelector('.wobody');
+  const act=c.querySelector('.woact'), act2=c.querySelector('.woact2');
+  const open=on=>{
+    body.classList.toggle('hide', !on);
+    line.setAttribute('aria-expanded', String(on));
+    c.classList.toggle('open', on);
+    c.querySelector('.wochev').textContent = on ? '▾' : '▸';
+    (WoSt.open||(WoSt.open=new Set()))[on?'add':'delete'](String(w.id));
+    if(on && !body._drawn){ body._drawn=true; prPhotosDraw(c.querySelector('.prph'), w.photos||[], false); }
+  };
+  line.onclick=()=>open(body.classList.contains('hide'));
+  line.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); line.onclick(); } };
+  const mk=(box,label,style,fn,cls)=>{ const b=el('button', cls||'btn ghost sm'); b.type='button'; b.textContent=label;
     if(style) b.style.cssText=style;
     b.onclick=async()=>{ b.disabled=true; try{ await fn(); }finally{ b.disabled=false; } };
-    act.appendChild(b); return b; };
+    box.appendChild(b); return b; };
+  const link='background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px';
   if(w.status==='new'){
     if(review){
-      mk('Convert to bid','color:var(--warn);border-color:var(--warn)',()=>woConvertBid(w));
-      mk('Convert to quote','color:var(--good);border-color:var(--good)',()=>woConvertQuote(w));
-      mk('Close','',()=>woClose(w));
+      mk(act,'Convert to bid','color:#fff;background:var(--warn);border-color:var(--warn)',()=>woConvertBid(w),'btn');
+      mk(act,'Convert to quote','color:#fff;background:var(--good);border-color:var(--good)',()=>woConvertQuote(w),'btn');
     }
-    if(me || review) mk('Edit','',async()=>woEdit(w));
+    /* the two rarely-needed ones stay reachable, small, under the buttons */
+    if(me || review) mk(act2,'Edit', link, async()=>woEdit(w), 'wolink');
+    if(review) mk(act2,'Close without a bid or quote', link, ()=>woClose(w), 'wolink');
   }else if(review){
     /* both links when it went request -> bid -> quote */
-    if(w.bid_id) mk('Open bid','',async()=>{
+    if(w.bid_id) mk(act,'Open bid','',async()=>{
       let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
       if(b) openBid(b); else toast('That bid was not found.', true); });
-    if(w.quote_id) mk('Open quote','color:var(--good);border-color:var(--good)',async()=>{
+    if(w.quote_id) mk(act,'Open quote','color:var(--good);border-color:var(--good)',async()=>{
       let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
       if(r) openQuote(r); else toast('That quote was not found.', true); });
-    if(w.status==='closed') mk('Reopen','',()=>woReopen(w));
+    if(w.status==='closed') mk(act2,'Reopen', link, ()=>woReopen(w), 'wolink');
   }
-  if(w.kind==='project_request') mk('View full request','',async()=>woViewModal(w));
   if(!act.children.length) act.remove();
+  if(!act2.children.length) act2.remove();
+  if(WoSt.open && WoSt.open.has(String(w.id))) open(true);
   return c;
 }
 async function renderWo(){
@@ -10502,7 +10568,6 @@ async function renderWo(){
     if(g && review && g.firstElementChild!==lc) g.insertBefore(lc, g.firstElementChild);
     if(g && !review && g.lastElementChild!==lc) g.appendChild(lc); }
   woFormShow();
-  renderWoAdmin();
   let rows=[];
   try{ rows=(await DB.listWorkOrders())||[]; }
   catch(e){
@@ -10829,33 +10894,6 @@ function prText(w){
     dfmt(String(w.created_at||'').slice(0,10))+')\n'+
     prLines(w).slice(1).map(x=>x[0]+': '+x[1]).join('\n');
 }
-/* the queue card for a request: the headline facts, then everything else */
-function prDecorate(c, w, status){
-  const q=w.request||{};
-  const head=c.querySelector('.wohead > div');
-  if(head) head.insertAdjacentHTML('beforeend',
-    ' <span class="tag" style="border-color:var(--accent);color:var(--accent)">Department request</span>'+
-    (w.department?' <span class="small muted">'+esc(w.department)+'</span>':'')+
-    (w.project_no?' <span class="small mono muted">#'+esc(w.project_no)+'</span>':''));
-  const f=c.querySelector('.wofacts');
-  if(f) f.innerHTML=
-    '<span><span class="muted">Material:</span> '+esc(w.product||'Not specified')+'</span>'+
-    '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>'+
-    '<span><span class="muted">Depth:</span> '+esc(prDepthLabel(w.depth_in))+'</span>'+
-    (q.sqft?'<span><span class="muted">Area:</span> '+Number(q.sqft).toLocaleString()+' sf</span>':'')+
-    '<span><span class="muted">Needed:</span> '+esc([q.when, w.wanted_date?dfmt(w.wanted_date):''].filter(Boolean).join(' · ')||'not said')+'</span>'+
-    '<span>'+status+'</span>';
-  const d=document.createElement('details'); d.style.marginTop='8px';
-  d.innerHTML='<summary class="small" style="cursor:pointer;color:var(--accent)">Full request</summary>'+
-    '<div style="margin-top:6px">'+prLines(w).map(x=>
-      '<div class="kv" style="padding:3px 0;align-items:flex-start"><span class="k small" style="flex:0 0 42%">'+
-      esc(x[0])+'</span><span class="v small" style="text-align:right;white-space:pre-wrap">'+esc(x[1])+'</span></div>').join('')+
-    '</div><div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>';
-  d.addEventListener('toggle', ()=>{ if(d.open && !d._drawn){ d._drawn=true;
-    prPhotosDraw(d.querySelector('.prph'), w.photos||[], false); } });
-  const act=c.querySelector('.woact');
-  if(act) c.insertBefore(d, act); else c.appendChild(d);
-}
 /* what a request adds when it becomes a bid */
 function prBidExtras(w){
   const q=w.request||{}, out={};
@@ -10906,9 +10944,7 @@ function woViewModal(w){
       '<div class="small muted">'+(isReq?'Project request':'Work order')+' · '+esc(woWho(w))+' · '+
         esc(dfmt(String(w.created_at||'').slice(0,10)))+' · '+esc(st)+'</div></div>'+
       '<button type="button" class="btn ghost sm" id="wov_x">✕</button></div>'+
-    '<div style="margin-top:10px">'+lines.map(x=>
-      '<div class="kv" style="padding:4px 0;align-items:flex-start"><span class="k small" style="flex:0 0 40%">'+
-      esc(x[0])+'</span><span class="v small" style="text-align:right;white-space:pre-wrap">'+esc(x[1])+'</span></div>').join('')+
+    '<div style="margin-top:10px">'+woDetailHtml(lines)+
     '</div><div id="wov_ph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>'+
     '<div id="wov_act" class="woact"></div></div>';
   document.body.appendChild(wrap);
@@ -10962,12 +10998,16 @@ function prDeptLock(){
   d.title=lock?'Your department is set on your sign-in':'';
   if(lock) d.value=WoSt.dept;
 }
-/* ---- admins: sign-ins and departments ---- */
+/* ---- admins: the Settings tab (sign-ins and departments) ---- */
+function settingsTabSync(){
+  const t=$('#settingstab'); if(!t) return;
+  t.classList.toggle('hide', !(State.isAdmin && !WoPortal));
+}
 async function renderWoAdmin(){
   const card=$('#wo_admin'), box=$('#wo_adminlist'); if(!card||!box) return;
-  const can = !WoPortal && State.isAdmin && !!DB.adminListSignins;
-  card.classList.toggle('hide', !can);
-  if(!can) return;
+  const can = !WoPortal && State.isAdmin;
+  if(!can){ box.innerHTML=''; return; }
+  if(!DB.adminListSignins){ box.innerHTML='<div class="empty small">Sign-ins are managed on the live site.</div>'; return; }
   let rows=[];
   try{ rows=(await DB.adminListSignins())||[]; }
   catch(e){ box.innerHTML='<div class="note bad">'+esc(/admin_list_signins/.test(e.message||'')
