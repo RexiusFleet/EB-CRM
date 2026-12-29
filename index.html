@@ -1748,7 +1748,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29a-project-requests';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29b-stay-signed-in';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2014,10 +2014,25 @@ const SB = {
     let s=null; try{ s=JSON.parse(localStorage.getItem('rx_tok')||'null'); }catch(e){}
     if(!s||!s.r) return false;
     const base = String(CONFIG.SUPABASE_URL||'').replace(/\/+$/,'');
-    const r = await fetch(base+'/auth/v1/token?grant_type=refresh_token',
-      {method:'POST',headers:{apikey:CONFIG.SUPABASE_ANON_KEY,'Content-Type':'application/json'},
-       body:JSON.stringify({refresh_token:s.r})});
-    if(!r.ok){ try{localStorage.removeItem('rx_tok');}catch(e){} return false; }
+    /* Stay signed in (per Taylor 2026-12-29: managers sign in once and are
+       not asked for the password again). The saved sign-in is forgotten
+       ONLY when Supabase says it is no longer valid (400/401/403). A
+       hiccup — offline, a 5xx, a rate limit — gets two more tries and then
+       leaves the saved sign-in in place, so reloading the page picks it up. */
+    let r=null;
+    for(let attempt=0; attempt<3; attempt++){
+      try{
+        r = await fetch(base+'/auth/v1/token?grant_type=refresh_token',
+          {method:'POST',headers:{apikey:CONFIG.SUPABASE_ANON_KEY,'Content-Type':'application/json'},
+           body:JSON.stringify({refresh_token:s.r})});
+      }catch(e){ r=null; }
+      if(r && (r.ok || [400,401,403].includes(r.status))) break;
+      if(attempt<2) await new Promise(res=>setTimeout(res, 700*(attempt+1)));
+    }
+    if(!r || !r.ok){
+      if(r && [400,401,403].includes(r.status)){ try{localStorage.removeItem('rx_tok');}catch(e){} }
+      return false;
+    }
     const j = await r.json();
     State.token=j.access_token; State.user=j.user;
     try{ localStorage.setItem('rx_tok', JSON.stringify({t:j.access_token,r:j.refresh_token,u:j.user})); }catch(e){}
