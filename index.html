@@ -1168,8 +1168,6 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             <div class="row">
               <div style="flex:1"><label class="f">Access for our equipment?</label>
                 <input type="text" id="pr_access" placeholder="Easy access, gate code, low wires…"></div>
-              <div style="flex:1"><label class="f">How far from the truck?</label>
-                <input type="text" id="pr_distance" placeholder="Longest run about 100 ft"></div>
             </div>
             <div class="row">
               <div style="flex:2"><label class="f">When does the job need to be completed?</label>
@@ -1810,7 +1808,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29i-request-billing';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29j-request-no-distance';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10666,7 +10664,7 @@ function prPayload(){
       detailed: prYes($('#pr_detailed').value),
       detailed_note: prYes($('#pr_detailed').value) ? (v('pr_detailed_note')||null) : null,
       poc_name: v('pr_poc_name')||null, poc_phone: v('pr_poc_phone')||null,
-      access: v('pr_access')||null, distance: v('pr_distance')||null,
+      access: v('pr_access')||null,
       billing: $('#pr_billing').value,
       bill_dept: $('#pr_billing').value==='department' ? (v('pr_bill_dept')||null) : null,
       bill_name:    $('#pr_billing').value==='customer' ? (v('pr_bill_name')||null) : null,
@@ -10680,7 +10678,7 @@ function prPayload(){
 function prReset(){
   WoSt.editId=null; WoSt.editKind=null; WoSt.newPr=false;
   ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_yards','pr_add_other',
-   'pr_nature','pr_sqft','pr_detailed_note','pr_poc_name','pr_poc_phone','pr_access','pr_distance',
+   'pr_nature','pr_sqft','pr_detailed_note','pr_poc_name','pr_poc_phone','pr_access',
    'pr_bill_dept','pr_bill_name','pr_bill_phone','pr_bill_email','pr_bill_address','pr_when','pr_date','pr_custinfo']
     .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
   $('#pr_dept').value=WoSt.dept||'';
@@ -10715,7 +10713,7 @@ function prEdit(w){
   set('pr_detailed', q.detailed?'yes':'no'); set('pr_detailed_note',q.detailed_note);
   /* requests sent before the point-of-contact boxes kept one "onsite contact" line */
   set('pr_poc_name', q.poc_name || q.onsite_contact); set('pr_poc_phone', q.poc_phone);
-  set('pr_access',q.access); set('pr_distance',q.distance);
+  set('pr_access',q.access);
   set('pr_billing', q.billing==='customer'?'customer':'department');
   set('pr_bill_dept',q.bill_dept);
   set('pr_bill_name', q.bill_name || (q.billing==='customer' && !q.bill_phone && !q.bill_email ? q.bill_contact : ''));
@@ -10818,7 +10816,7 @@ function prLines(w){
     L.push(['Someone onsite', yn(q.onsite)+(q.onsite_contact?' — '+q.onsite_contact:'')]);
   else L.push(['Point of contact', '—']);
   L.push(['Equipment access', q.access||'—']);
-  L.push(['Distance from the truck', q.distance||'—']);
+  if(q.distance) L.push(['Distance from the truck', q.distance]);   // asked on the form until 2026-12-29
   L.push(['Billing', q.billing==='customer'
     ? 'The customer directly'+(prBillText(q)?' — '+prBillText(q):'')
     : 'Department'+(q.bill_dept?' '+q.bill_dept:'')]);
