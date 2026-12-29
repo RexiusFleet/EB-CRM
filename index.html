@@ -1887,7 +1887,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29p-internal-per-load';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29q-request-site-history';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10545,6 +10545,18 @@ async function woConvertQuote(w){
   woReqCardRender();
   try{ recalc(); }catch(e){}
   try{ renderBidPanel(); }catch(e){}
+  /* A known address pulls up its delivered jobs and other quotes right away,
+     the same as typing it into the quote would — the rep should not have to
+     re-enter it (per Taylor 2026-12-29). keepTyped: nothing the request
+     filled in is overwritten. */
+  try{
+    const k=resolveSiteKey($('#q_address').value);
+    if(k && indexReady() && State.index.some(r=>r.site_key===k)){
+      const wid=w.id;
+      await loadSite(k,{address1:$('#q_address').value,city:$('#q_city').value,zip:$('#q_zip').value},{keepTyped:true});
+      if(String(State.fromWoId||'')===String(wid)){ try{ recalc(); }catch(e){} }
+    }
+  }catch(e){}
   if(w.kind==='project_request'){
     msg('Project request loaded'+(w.department?' from '+w.department:'')+
       (w.yards!=null?'':' — the volume is NOT known, the 15 yd shown is only the default')+
