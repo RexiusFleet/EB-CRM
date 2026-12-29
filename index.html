@@ -727,6 +727,8 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <div class="kv total hide" id="inttotalrow" style="background:var(--panel-2);border:2px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px">
                 <span class="k">Internal job total <span class="small" style="font-weight:400">material at cost + labor + equipment, overhead included</span></span>
                 <span class="v" id="o_inttotal">—</span></div>
+              <div class="kv hide" id="intperloadrow"><span class="k" id="k_intperload">Internal total per truckload</span>
+                <span class="v" id="o_intperload">—</span></div>
               <div class="kv hide" id="perloadrow"><span class="k" id="k_perload">Per truckload</span>
                 <span class="v" id="o_perload">—</span></div>
             </div>
@@ -1885,7 +1887,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29o-internal-total';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29p-internal-per-load';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3849,6 +3851,15 @@ function internalTotalDraw(){
   const on=!!($('#q_internal')&&$('#q_internal').checked);
   row.classList.toggle('hide', !on);
   if(on) $('#o_inttotal').textContent = State.intTotal==null ? '—' : money2(State.intTotal);
+  // Multi-load jobs also read per truckload, same as the target price does.
+  const pr=$('#intperloadrow'); if(!pr) return;
+  let loads=1; try{ loads=projectLoads().loads||1; }catch(e){}
+  const show2 = on && loads>=2 && State.intTotal!=null;
+  pr.classList.toggle('hide', !show2);
+  if(show2){
+    $('#k_intperload').innerHTML='Internal total per truckload <span class="small">internal total ÷ '+loads+' loads</span>';
+    $('#o_intperload').textContent=money2(State.intTotal/loads);
+  }
 }
 /* "CC #2026-041" — the chip/card label for an internal job; '' when off.
    A blank number still labels the chip (per Taylor 2026-11-03): the kind
@@ -10656,6 +10667,7 @@ function woOfferRowsHtml(o){
     row('Labor (with its share of overhead)', money0(o.labor))+
     row('Equipment (with its share of overhead)', money0(o.equipment))+
     row('Total for your department', money0(o.total), 'total')+
+    (o.loads>=2 && o.per_load!=null ? row('Per truckload ('+o.loads+' loads)', money0(o.per_load)) : '')+
     row('Retail value', money0(o.retail))+'</div>';
 }
 function woOfferBlock(w){
@@ -10780,6 +10792,9 @@ async function woSendDialog(){
   if(!q){ toast('The saved quote was not found — save it again.', true); return; }
   const o=woOfferFromQuote(q, w);
   if(!o){ toast('This product has no cost on the Rate Card, so there is no price to send.', true); return; }
+  // Truckloads come from the quote that is open on screen (the same count
+  // the quote's own per-truckload line uses).
+  try{ const L=projectLoads().loads||1; if(L>=2){ o.loads=L; o.per_load=Math.round(o.total/L*100)/100; } }catch(e){}
   const old=$('#wosend'); if(old) old.remove();
   const wrap=document.createElement('div'); wrap.id='wosend';
   wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:150;display:flex;align-items:center;justify-content:center;padding:16px';
