@@ -1038,25 +1038,27 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <input type="text" id="pr_projno" class="mono" placeholder="CM9448"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">1. Delivery address</label>
-              <input type="text" id="pr_address" autocomplete="off" placeholder="1275 Bailey Hill Rd"></div>
+            <div style="flex:2"><label class="f">1. Delivery address <span class="small muted">type to search</span></label>
+              <div class="addrwrap" id="pr_addrwrap">
+                <input type="text" id="pr_address" autocomplete="off" placeholder="Start typing the street address">
+                <div class="results hide" id="pr_addrresults"></div>
+              </div></div>
             <div><label class="f">City</label><input type="text" id="pr_city" placeholder="Eugene"></div>
             <div><label class="f">ZIP</label><input type="text" id="pr_zip"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">2. Material <span class="small muted">type to search</span></label>
-              <input type="text" id="pr_product" list="pr_prodlist" autocomplete="off" placeholder="EconoBark">
-              <datalist id="pr_prodlist"></datalist></div>
+            <div style="flex:2"><label class="f">2. Material</label>
+              <select id="pr_product"><option value="">— choose a material —</option></select></div>
             <div><label class="f">3. Volume (yards) <span class="small muted">blank = not known</span></label>
               <input type="number" id="pr_yards" min="0" step="0.5" class="mono" placeholder="Not known"></div>
             <div><label class="f">4. Install depth</label>
               <select id="pr_depth">
-                <option value="">Not sure</option>
                 <option value="0.5">0.5"</option><option value="0.75">0.75"</option>
                 <option value="1">1"</option><option value="1.5">1.5"</option>
-                <option value="2">2"</option><option value="2.5">2.5"</option>
+                <option value="2" selected>2" — standard</option><option value="2.5">2.5"</option>
                 <option value="3">3"</option><option value="4">4"</option>
-                <option value="fill">Fill up</option>
+                <option value="fill">Fill up — no set depth</option>
+                <option value="">Not sure</option>
               </select></div>
           </div>
           <div class="row" style="margin-top:8px">
@@ -1767,7 +1769,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29e-signin-departments';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29f-request-form';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2823,6 +2825,7 @@ const LiveDB = {
     return SB.rest('rpc/admin_set_signin', {method:'POST',
       body:JSON.stringify({p_user:userId, p_form:form||null, p_department:department||null})});
   },
+  async woProductsByCategory(){ return SB.rest('rpc/wo_products_by_category', {method:'POST', body:'{}'}); },
   async woMyRole(){
     if(!(State.user && State.user.id)) return null;
     const r = await SB.rest('work_order_users?select=form,department&user_id=eq.'+
@@ -5420,6 +5423,13 @@ function initPickers(){
     filter:r=>!!(r.customer_name || r.all_names),
     heading:'Previous customers — or type a new one',
     onPick:r=>bidFillFromSite(r)
+  });
+  /* ...and the department request form's delivery address. */
+  if($('#pr_address')) attachPicker({
+    input:'#pr_address', results:'#pr_addrresults', wrap:'#pr_addrwrap',
+    allowFreeText:true, limit:40,
+    heading:'Addresses we have delivered to — or type a new one',
+    onPick:r=>prFillFromSite(r)
   });
   /* ...and so does the work order form. */
   attachPicker({
@@ -10440,7 +10450,7 @@ function woCard(w, review){
 }
 async function renderWo(){
   const box=$('#wo_list'); if(!box) return;
-  fillWoProducts();
+  fillWoProducts(); fillPrProducts();
   const review=!WoPortal;
   const prUser = WoPortal && WoSt.form==='project_request';
   $('#wo_listtitle').textContent = review ? 'Work orders and project requests to review'
@@ -10513,6 +10523,56 @@ async function updateWoBadge(){
    the Convert buttons with work orders, and the links run both ways:
    work_orders.bid_id / quote_id, bids.work_order_id, quotes.work_order_id. */
 const PrSt = { photos:[] };
+const PR_OTHER='__other';
+/* The material dropdown, grouped exactly like the quote form's Product box
+   (per Taylor 2026-12-29). A request-only sign-in cannot read the rate card,
+   so its names and categories come from rpc wo_products_by_category (sql/64). */
+async function fillPrProducts(){
+  const sel=$('#pr_product'); if(!sel || sel._filled || sel._filling) return;
+  sel._filling=true;
+  try{
+    let rows=((State.ref&&State.ref.rate_card)||[]).filter(r=>r.active!==false)
+      .map(r=>({product:r.product, category:r.category}));
+    if(!rows.length && DB.woProductsByCategory){ try{ rows=(await DB.woProductsByCategory())||[]; }catch(e){} }
+    if(!rows.length && DB.woProducts){ try{ rows=((await DB.woProducts())||[]).map(r=>({product:(r&&r.product)||r})); }catch(e){} }
+    rows=rows.filter(r=>r&&r.product);
+    if(!rows.length) return;
+    const keep=sel._want || sel.value;
+    const cats={bark:'Bark & mulch',soil_compost:'Soil & compost',rock:'Rock',other:'Other'};
+    const groups={};
+    rows.forEach(r=>{ const c=cats[r.category] ? r.category : 'other'; (groups[c]=groups[c]||[]).push(r.product); });
+    sel.innerHTML='<option value="">— choose a material —</option>';
+    Object.keys(cats).forEach(c=>{
+      if(!groups[c]||!groups[c].length) return;
+      const og=document.createElement('optgroup'); og.label=cats[c];
+      groups[c].sort((a,b)=>a.localeCompare(b)).forEach(n=>{
+        const o=document.createElement('option'); o.value=n; o.textContent=n; og.appendChild(o); });
+      sel.appendChild(og);
+    });
+    const o=document.createElement('option'); o.value=PR_OTHER;
+    o.textContent='Not on the list — describe it in the job details'; sel.appendChild(o);
+    sel._filled=true;
+    if(keep){
+      if(![...sel.options].some(x=>x.value===keep)){
+        const k=document.createElement('option'); k.value=keep; k.textContent=keep; sel.insertBefore(k, sel.options[1]); }
+      sel.value=keep;
+    }
+  }finally{ sel._filling=false; }
+}
+/* Picking a known address fills the street, city and ZIP (and the job name
+   when that box is still empty). */
+async function prFillFromSite(r){
+  const put=(id,v2,force)=>{ const e9=$(id); v2=(v2==null?'':String(v2).trim());
+    if(e9 && v2 && (force || !e9.value.trim())) e9.value=v2; };
+  $('#pr_address').value=r.address1||'';
+  $('#pr_city').value=r.city||''; $('#pr_zip').value=r.zip||'';
+  put('#pr_job', r.customer_name || String(r.all_names||'').split('|')[0].trim(), false);
+  if(DB.woSiteContact && r.site_key){
+    const pick=$('#pr_address').value;
+    let c=null; try{ c=await DB.woSiteContact(r.site_key); }catch(e){}
+    if(c && $('#pr_address').value===pick){ put('#pr_city', c.city, false); put('#pr_zip', c.zip, false); }
+  }
+}
 const prYes = v => v==='yes' || v===true;
 function prMsg(t,bad){ const b=$('#pr_msg'); if(!b) return;
   b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
@@ -10539,7 +10599,7 @@ function prPayload(){
     department: v('pr_dept')||null, project_no: v('pr_projno')||null,
     customer_name: v('pr_job')||null,
     address_raw: v('pr_address')||null, city: v('pr_city')||null, zip: v('pr_zip')||null,
-    product: v('pr_product')||null,
+    product: ($('#pr_product').value && $('#pr_product').value!==PR_OTHER) ? $('#pr_product').value : null,
     yards: (y>0 ? y : null),
     depth_in: dv==='' ? null : (dv==='fill' ? 0 : parseFloat(dv)),
     wanted_date: $('#pr_date').value||null,
@@ -10565,12 +10625,13 @@ function prPayload(){
 }
 function prReset(){
   WoSt.editId=null; WoSt.editKind=null; WoSt.newPr=false;
-  ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_product','pr_yards','pr_add_other',
+  ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_yards','pr_add_other',
    'pr_nature','pr_sqft','pr_detailed_note','pr_onsite_contact','pr_access','pr_distance',
    'pr_bill_dept','pr_bill_contact','pr_when','pr_date','pr_custinfo']
     .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
   $('#pr_dept').value=WoSt.dept||'';
-  $('#pr_depth').value=''; $('#pr_add').value='no'; $('#pr_detailed').value='no';
+  $('#pr_product').value='';
+  $('#pr_depth').value='2'; $('#pr_add').value='no'; $('#pr_detailed').value='no';   // 2" is the standard install
   $('#pr_onsite').value='no'; $('#pr_billing').value='department';
   $('#pr_seed_by').value=''; $('#pr_seed_mix').value='';
   ['pr_add_seed','pr_add_micro','pr_add_sock'].forEach(i=>{ $('#'+i).checked=false; });
@@ -10586,7 +10647,12 @@ function prEdit(w){
   const set=(id,val)=>{ $('#'+id).value=(val==null?'':val); };
   set('pr_dept',w.department); set('pr_job',w.customer_name); set('pr_projno',w.project_no);
   set('pr_address',w.address_raw); set('pr_city',w.city); set('pr_zip',w.zip);
-  set('pr_product',w.product); set('pr_yards',w.yards);
+  { const ps=$('#pr_product');
+    if(w.product && ![...ps.options].some(o=>o.value===w.product)){     // a product since retired
+      const o=document.createElement('option'); o.value=w.product; o.textContent=w.product;
+      ps.insertBefore(o, ps.options[1]||null); }
+    ps.value = w.product || PR_OTHER; ps._want = w.product || PR_OTHER; }
+  set('pr_yards',w.yards);
   set('pr_depth', w.depth_in==null ? '' : (Number(w.depth_in)===0 ? 'fill' : String(Number(w.depth_in))));
   set('pr_add', a.any?'yes':'no');
   $('#pr_add_seed').checked=!!a.seed; $('#pr_add_micro').checked=!!a.microblend;
@@ -10613,7 +10679,7 @@ async function prSave(){
   if(!need(pl.department, 'Add your department.')) return;
   if(!need(pl.customer_name, 'Add the job or customer name.')) return;
   if(!need(pl.address_raw, 'Add the delivery address.')) return;
-  if(!need(pl.product, 'Add the material.')) return;
+  if(!need($('#pr_product').value, 'Choose the material.')) return;
   if(!need(pl.notes, 'Describe the nature of the job.')) return;
   if(!need(!q.additives.seed || (q.additives.seed_by && q.additives.seed_mix),
      'For seed, pick who provides it and which blend.')) return;
@@ -10898,7 +10964,7 @@ function prWire(){
   if(!$('#pr_save')) return;
   $('#pr_save').onclick=prSave;
   $('#pr_new').onclick=()=>{
-    prReset(); prMsg(''); WoSt.newPr=true; fillWoProducts(); woFormShow();
+    prReset(); prMsg(''); WoSt.newPr=true; fillWoProducts(); fillPrProducts(); woFormShow();
     const pc=$('#pr_card'), lc=$('#wo_list').closest('.card');
     if(pc && lc && lc.parentNode) lc.parentNode.insertBefore(pc, lc);     // open it above the queue
     try{ pc.scrollIntoView({block:'start'}); $('#pr_dept').focus(); }catch(e){}
