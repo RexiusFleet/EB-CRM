@@ -58,14 +58,18 @@ header.top{position:sticky;top:0;z-index:50;background:var(--chrome);border-bott
 /* the auth control must never be the thing that gets squeezed off-screen */
 .userbox{flex:0 0 auto;margin-left:auto}
 .userbox #authbtn{white-space:nowrap}
-@media(max-width:900px){nav.tabs{order:3;width:100%}.searchwrap{max-width:none}}
+@media(max-width:900px){.searchwrap{max-width:none}}
 .brand{display:flex;align-items:center;gap:9px;white-space:nowrap;
   font-family:var(--disp);font-weight:600;font-size:16px;letter-spacing:.02em;
   text-transform:uppercase;color:var(--chrome-ink)}
 .brand .dot{width:22px;height:22px;border-radius:6px;background:var(--accent);display:grid;place-items:center;
   color:var(--accent-ink);font-size:12px;font-weight:800}
-nav.tabs{display:flex;gap:1px;flex:1;flex-wrap:nowrap;overflow-x:auto;min-width:0;
-  scrollbar-width:none}
+/* The menu sits on its OWN line under the brand / sign-in row, and wraps
+   if it has to, so every tab is visible (per Taylor 2026-12-29). Phones
+   keep the single sideways-scrolling row. */
+nav.tabs{display:flex;gap:1px;order:3;flex:1 1 100%;flex-wrap:wrap;row-gap:2px;overflow-x:auto;
+  min-width:0;scrollbar-width:none}
+@media(max-width:640px){nav.tabs{flex-wrap:nowrap}}
 nav.tabs::-webkit-scrollbar{display:none}
 nav.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;
   padding:7px 7px 5px;color:var(--chrome-mut);font-family:var(--disp);font-weight:500;
@@ -1752,7 +1756,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29c-request-form-button';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29d-header';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3277,6 +3281,11 @@ async function boot(){
   }
   $('#modepill').textContent = (LIVE ? 'Supabase' : 'Demo data')+' · '+BUILD;
   $('#modepill').className = 'pill '+(LIVE?'live':'demo');
+  /* The pill is gone from the live header (per Taylor 2026-12-29); it only
+     shows in demo mode, where it warns that nothing is being saved. The
+     build is still one hover away, on the app name. */
+  $('#modepill').classList.toggle('hide', !!LIVE);
+  { const br=document.querySelector('header.top .brand'); if(br) br.title='Build '+BUILD; }
   $('#modepill').title = 'Build '+BUILD+' — if this is not the version you just deployed, '+
     'your browser is serving a cached copy.';
   State.ref = EMPTY_REF();
