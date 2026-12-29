@@ -1143,7 +1143,11 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
         </div>
       </div>
       <div class="card">
-        <h3><span id="wo_listtitle">Work orders</span> <span class="muted" id="wo_count"></span></h3>
+        <h3><span><span id="wo_listtitle">Work orders</span> <span class="muted" id="wo_count"></span></span>
+          <!-- reviewers only: open the department request form, to see it or
+               to enter a request on a department's behalf -->
+          <button type="button" class="btn sm hide" id="pr_new"
+            style="background:rgba(255,255,255,.16);color:#fff;border-color:transparent">+ New project request</button></h3>
         <div class="body"><div id="wo_list"><div class="empty"><span class="spin"></span></div></div></div>
       </div>
     </div>
@@ -1748,7 +1752,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29b-stay-signed-in';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29c-request-form-button';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10158,7 +10162,10 @@ function woProdWire(){
 function woFormShow(){
   const fc=$('#wo_save') && $('#wo_save').closest('.card'), pc=$('#pr_card'); if(!fc) return;
   /* which form is up: the one being edited, else the sign-in's own form */
-  const which = WoSt.editId ? (WoSt.editKind||'work_order') : (WoPortal ? (WoSt.form||'work_order') : null);
+  const which = WoSt.editId ? (WoSt.editKind||'work_order')
+    : WoPortal ? (WoSt.form||'work_order')
+    : (WoSt.newPr ? 'project_request' : null);       // a reviewer pressed "+ New project request"
+  { const nb=$('#pr_new'); if(nb) nb.classList.toggle('hide', WoPortal || which==='project_request'); }
   fc.classList.toggle('hide', which!=='work_order');
   if(pc) pc.classList.toggle('hide', which!=='project_request');
   $('#wo_clear').textContent = WoPortal ? 'Clear' : 'Cancel';
@@ -10530,7 +10537,7 @@ function prPayload(){
   };
 }
 function prReset(){
-  WoSt.editId=null; WoSt.editKind=null;
+  WoSt.editId=null; WoSt.editKind=null; WoSt.newPr=false;
   ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_product','pr_yards','pr_add_other',
    'pr_nature','pr_sqft','pr_detailed_note','pr_onsite_contact','pr_access','pr_distance',
    'pr_bill_dept','pr_bill_contact','pr_when','pr_date','pr_custinfo']
@@ -10795,6 +10802,12 @@ function woRoleApply(){
 function prWire(){
   if(!$('#pr_save')) return;
   $('#pr_save').onclick=prSave;
+  $('#pr_new').onclick=()=>{
+    prReset(); prMsg(''); WoSt.newPr=true; fillWoProducts(); woFormShow();
+    const pc=$('#pr_card'), lc=$('#wo_list').closest('.card');
+    if(pc && lc && lc.parentNode) lc.parentNode.insertBefore(pc, lc);     // open it above the queue
+    try{ pc.scrollIntoView({block:'start'}); $('#pr_dept').focus(); }catch(e){}
+  };
   $('#pr_clear').onclick=()=>{ prReset(); prMsg(''); };
   ['pr_add','pr_add_seed','pr_detailed','pr_onsite','pr_billing'].forEach(i=>
     $('#'+i).addEventListener('change', prToggle));
