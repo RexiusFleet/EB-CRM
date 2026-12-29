@@ -1154,6 +1154,17 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             style="background:rgba(255,255,255,.16);color:#fff;border-color:transparent">+ New project request</button></h3>
         <div class="body"><div id="wo_list"><div class="empty"><span class="spin"></span></div></div></div>
       </div>
+      <!-- admins only: who sends work orders / project requests, and each
+           one's department (per Taylor 2026-12-29) -->
+      <div class="card hide" id="wo_admin">
+        <h3><span>Sign-ins and departments</span></h3>
+        <div class="body">
+          <div class="small muted" style="margin-bottom:8px">Set who sends project requests and which
+            department each one belongs to. Their department is filled in for them on every request.
+            New people are added in Supabase first, then show up here.</div>
+          <div id="wo_adminlist"><div class="empty"><span class="spin"></span></div></div>
+        </div>
+      </div>
     </div>
   </section>
   <section id="view-todo" class="hide">
@@ -1756,7 +1767,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29d-header';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29e-signin-departments';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2806,6 +2817,12 @@ const LiveDB = {
     return (r && r[0]) || null;
   },
   /* sql/62: which form a work-order-only sign-in gets, and its department */
+  /* sql/63: admins list every sign-in and set its request role + department */
+  async adminListSignins(){ return SB.rest('rpc/admin_list_signins', {method:'POST', body:'{}'}); },
+  async adminSetSignin(userId, form, department){
+    return SB.rest('rpc/admin_set_signin', {method:'POST',
+      body:JSON.stringify({p_user:userId, p_form:form||null, p_department:department||null})});
+  },
   async woMyRole(){
     if(!(State.user && State.user.id)) return null;
     const r = await SB.rest('work_order_users?select=form,department&user_id=eq.'+
@@ -10436,6 +10453,7 @@ async function renderWo(){
     if(g && review && g.firstElementChild!==lc) g.insertBefore(lc, g.firstElementChild);
     if(g && !review && g.lastElementChild!==lc) g.appendChild(lc); }
   woFormShow();
+  renderWoAdmin();
   let rows=[];
   try{ rows=(await DB.listWorkOrders())||[]; }
   catch(e){
@@ -10560,7 +10578,7 @@ function prReset(){
   $('#pr_photomsg').textContent='';
   $('#pr_formtitle').textContent='New project request';
   $('#pr_save').textContent='Send request';
-  prToggle(); woFormShow();
+  prToggle(); woFormShow(); prDeptLock();
 }
 function prEdit(w){
   const q=w.request||{}, a=q.additives||{};
@@ -10585,6 +10603,7 @@ function prEdit(w){
   prPhotosDraw($('#pr_photos'), PrSt.photos, true);
   $('#pr_formtitle').textContent='Editing a project request';
   $('#pr_save').textContent='Save changes';
+  prDeptLock();
   prToggle(); woFormShow(); prMsg('');
   try{ $('#pr_job').scrollIntoView({block:'center'}); }catch(e){}
 }
@@ -10805,8 +10824,75 @@ function woRoleApply(){
   if(tab && tab.firstChild && tab.firstChild.nodeType===3)
     tab.firstChild.nodeValue = pr ? 'Project Requests' : 'Work Orders';
   if(pr && !WoSt.editId && $('#pr_dept') && !$('#pr_dept').value) $('#pr_dept').value=WoSt.dept||'';
+  prDeptLock();
   woFormShow();
   if(!$('#view-wo').classList.contains('hide')) renderWo();
+}
+/* A department assigned to the sign-in is theirs on every request: the box
+   is filled and locked (an admin changes it under "Sign-ins and departments"). */
+function prDeptLock(){
+  const d=$('#pr_dept'); if(!d) return;
+  const lock = WoPortal && !!WoSt.dept;
+  d.readOnly=lock; d.style.opacity=lock?'.75':''; d.style.cursor=lock?'default':'';
+  d.title=lock?'Your department is set on your sign-in':'';
+  if(lock) d.value=WoSt.dept;
+}
+/* ---- admins: sign-ins and departments ---- */
+async function renderWoAdmin(){
+  const card=$('#wo_admin'), box=$('#wo_adminlist'); if(!card||!box) return;
+  const can = !WoPortal && State.isAdmin && !!DB.adminListSignins;
+  card.classList.toggle('hide', !can);
+  if(!can) return;
+  let rows=[];
+  try{ rows=(await DB.adminListSignins())||[]; }
+  catch(e){ box.innerHTML='<div class="note bad">'+esc(/admin_list_signins/.test(e.message||'')
+      ? 'Run sql/63 in Supabase to manage sign-ins here.' : e.message)+'</div>'; return; }
+  const me=State.user && String(State.user.id);
+  const t=el('table','list');
+  t.innerHTML='<thead><tr><th>Sign-in</th><th>What they can do</th><th>Department</th><th></th></tr></thead>';
+  const tb=el('tbody');
+  rows.forEach(r=>{
+    const tr=el('tr');
+    const fixed = r.is_admin ? 'Admin' : (r.other_role || (String(r.user_id)===me ? 'You' : ''));
+    const cur = r.form || '';
+    const name = (r.full_name && r.full_name!==r.email) ? r.full_name : '';
+    tr.innerHTML='<td>'+(name?'<b>'+esc(name)+'</b><br>':'')+'<span class="small muted">'+esc(r.email||'')+'</span></td>'+
+      '<td>'+(fixed
+        ? '<span class="small muted">'+esc(fixed)+'</span>'
+        : '<select class="sa_form">'+
+            '<option value=""'+(cur===''?' selected':'')+'>Full access (quotes, bids, calendar)</option>'+
+            '<option value="project_request"'+(cur==='project_request'?' selected':'')+'>Project requests only</option>'+
+            '<option value="work_order"'+(cur==='work_order'?' selected':'')+'>Work orders only</option>'+
+          '</select>')+'</td>'+
+      '<td>'+(fixed ? '' : '<input type="text" class="sa_dept" placeholder="Dept 34" value="'+esc(r.department||'')+
+        '"'+(cur?'':' disabled')+'>')+'</td>'+
+      '<td class="small sa_msg" style="white-space:nowrap"></td>';
+    const sel=tr.querySelector('.sa_form'), dep=tr.querySelector('.sa_dept'), m=tr.querySelector('.sa_msg');
+    if(sel){
+      let saved={form:cur, dept:r.department||''};
+      const save=async()=>{
+        const form=sel.value, dept=dep.value.trim();
+        if(form===saved.form && dept===saved.dept) return;
+        if(form!==saved.form && !confirm(form
+            ? 'Limit '+(name||r.email)+' to '+(form==='project_request'?'project requests':'work orders')+
+              ' only?\n\nThey will no longer see quotes, pricing, bids or the calendar.'
+            : 'Give '+(name||r.email)+' full access to quotes, bids and the calendar?')){
+          sel.value=saved.form; dep.disabled=!saved.form; return; }
+        m.textContent='saving…'; m.style.color='';
+        try{ await DB.adminSetSignin(r.user_id, form||null, form?dept:null);
+          saved={form, dept:form?dept:''}; if(!form) dep.value='';
+          m.textContent='✓ saved'; m.style.color='var(--good)';
+        }catch(e){ m.textContent='⚠ '+(e.message||'not saved'); m.style.color='var(--danger)';
+          sel.value=saved.form; dep.value=saved.dept; }
+        dep.disabled=!sel.value;
+      };
+      sel.addEventListener('change', ()=>{ dep.disabled=!sel.value; save(); });
+      dep.addEventListener('change', save);
+      dep.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); dep.blur(); } });
+    }
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); box.innerHTML=''; box.appendChild(t);
 }
 function prWire(){
   if(!$('#pr_save')) return;
