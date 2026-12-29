@@ -1074,8 +1074,22 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
                 </select></div>
               <div class="pr-s" id="pr_billdeptbox"><label class="f">Department to bill</label>
                 <input type="text" id="pr_bill_dept" placeholder="34"></div>
-              <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
-                <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
+            </div>
+            <!-- billing the customer directly: each detail in its own box; the
+                 name starts as the Job / customer name (per Taylor 2026-12-29) -->
+            <div id="pr_billcustbox" class="hide">
+              <div class="row">
+                <div style="flex:2"><label class="f">Bill to (customer name)</label>
+                  <input type="text" id="pr_bill_name" autocomplete="off" placeholder="Customer name"></div>
+                <div class="pr-m"><label class="f">Billing phone</label>
+                  <input type="text" id="pr_bill_phone" autocomplete="off" placeholder="(541) 555-0100"></div>
+                <div style="flex:2"><label class="f">Billing email</label>
+                  <input type="text" id="pr_bill_email" autocomplete="off" placeholder="ap@customer.com"></div>
+              </div>
+              <div class="row">
+                <div style="flex:1"><label class="f">Billing address</label>
+                  <input type="text" id="pr_bill_address" autocomplete="off" placeholder="Street, city, state, ZIP — if different from the delivery address"></div>
+              </div>
             </div>
           </div>
 
@@ -1796,7 +1810,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29h-request-form-layout';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29i-request-billing';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10609,6 +10623,18 @@ function prToggle(){
   const cust=$('#pr_billing').value==='customer';
   $('#pr_billdeptbox').classList.toggle('hide', cust);
   $('#pr_billcustbox').classList.toggle('hide', !cust);
+  if(cust) prBillNameSync();
+}
+/* The bill-to name follows the Job / customer name until someone types a
+   different one into it. */
+function prBillNameSync(){
+  const b=$('#pr_bill_name'), j=$('#pr_job'); if(!b||!j) return;
+  if($('#pr_billing').value!=='customer') return;
+  if(!b.value.trim() || b.value===b._auto){ b.value=j.value.trim(); b._auto=b.value; }
+}
+function prBillText(q){
+  return [q.bill_name, q.bill_phone?fmtPhoneTyped(q.bill_phone):'', q.bill_email, q.bill_address].filter(Boolean).join(' · ')
+    || q.bill_contact || '';                       // bill_contact: requests sent before the separate boxes
 }
 function prDepthLabel(d){
   return (d==null||d==='') ? 'Not sure' : (Number(d)===0 ? 'Fill up' : d+'″');
@@ -10643,7 +10669,10 @@ function prPayload(){
       access: v('pr_access')||null, distance: v('pr_distance')||null,
       billing: $('#pr_billing').value,
       bill_dept: $('#pr_billing').value==='department' ? (v('pr_bill_dept')||null) : null,
-      bill_contact: $('#pr_billing').value==='customer' ? (v('pr_bill_contact')||null) : null,
+      bill_name:    $('#pr_billing').value==='customer' ? (v('pr_bill_name')||null) : null,
+      bill_phone:   $('#pr_billing').value==='customer' ? (v('pr_bill_phone')||null) : null,
+      bill_email:   $('#pr_billing').value==='customer' ? (v('pr_bill_email')||null) : null,
+      bill_address: $('#pr_billing').value==='customer' ? (v('pr_bill_address')||null) : null,
       when: v('pr_when')||null, customer_info: v('pr_custinfo')||null
     }
   };
@@ -10652,10 +10681,10 @@ function prReset(){
   WoSt.editId=null; WoSt.editKind=null; WoSt.newPr=false;
   ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_yards','pr_add_other',
    'pr_nature','pr_sqft','pr_detailed_note','pr_poc_name','pr_poc_phone','pr_access','pr_distance',
-   'pr_bill_dept','pr_bill_contact','pr_when','pr_date','pr_custinfo']
+   'pr_bill_dept','pr_bill_name','pr_bill_phone','pr_bill_email','pr_bill_address','pr_when','pr_date','pr_custinfo']
     .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
   $('#pr_dept').value=WoSt.dept||'';
-  $('#pr_product').value='';
+  $('#pr_product').value=''; $('#pr_bill_name')._auto='';
   $('#pr_depth').value='2'; $('#pr_detailed').value='no';   // 2" is the standard install
   $('#pr_billing').value='department';
   $('#pr_seed_by').value=''; $('#pr_seed_mix').value='';
@@ -10688,7 +10717,10 @@ function prEdit(w){
   set('pr_poc_name', q.poc_name || q.onsite_contact); set('pr_poc_phone', q.poc_phone);
   set('pr_access',q.access); set('pr_distance',q.distance);
   set('pr_billing', q.billing==='customer'?'customer':'department');
-  set('pr_bill_dept',q.bill_dept); set('pr_bill_contact',q.bill_contact);
+  set('pr_bill_dept',q.bill_dept);
+  set('pr_bill_name', q.bill_name || (q.billing==='customer' && !q.bill_phone && !q.bill_email ? q.bill_contact : ''));
+  $('#pr_bill_name')._auto='';                       // a saved name is theirs — never overwritten
+  set('pr_bill_phone',q.bill_phone); set('pr_bill_email',q.bill_email); set('pr_bill_address',q.bill_address);
   set('pr_when',q.when); set('pr_date',w.wanted_date); set('pr_custinfo',q.customer_info);
   PrSt.photos=Array.isArray(w.photos) ? w.photos.map(p=>Object.assign({},p)) : [];
   prPhotosDraw($('#pr_photos'), PrSt.photos, true);
@@ -10709,7 +10741,8 @@ async function prSave(){
   if(!need(!q.additives.seed || (q.additives.seed_by && q.additives.seed_mix),
      'For seed, pick who provides it and which blend.')) return;
   if(!need(q.billing!=='department' || q.bill_dept, 'Add the department to bill.')) return;
-  if(!need(q.billing!=='customer' || q.bill_contact, 'Add the customer’s billing contact.')) return;
+  if(!need(q.billing!=='customer' || q.bill_name, 'Add the customer name to bill.')) return;
+  if(!need(q.billing!=='customer' || q.bill_phone || q.bill_email, 'Add a billing phone or email for the customer.')) return;
   if(!need(q.when || pl.wanted_date, 'Say when the job needs to be completed.')) return;
   const btn=$('#pr_save'); btn.disabled=true;
   try{
@@ -10787,7 +10820,7 @@ function prLines(w){
   L.push(['Equipment access', q.access||'—']);
   L.push(['Distance from the truck', q.distance||'—']);
   L.push(['Billing', q.billing==='customer'
-    ? 'The customer directly'+(q.bill_contact?' — '+q.bill_contact:'')
+    ? 'The customer directly'+(prBillText(q)?' — '+prBillText(q):'')
     : 'Department'+(q.bill_dept?' '+q.bill_dept:'')]);
   L.push(['Expected completion', [q.when, w.wanted_date?'needed by '+dfmt(w.wanted_date):''].filter(Boolean).join(' · ')||'—']);
   if(q.customer_info) L.push(['Customer information', q.customer_info]);
@@ -11000,6 +11033,9 @@ function prWire(){
   $('#pr_clear').onclick=()=>{ prReset(); prMsg(''); };
   ['pr_add_seed','pr_detailed','pr_billing'].forEach(i=>
     $('#'+i).addEventListener('change', prToggle));
+  $('#pr_job').addEventListener('input', prBillNameSync);
+  $('#pr_bill_phone').addEventListener('blur', ()=>{
+    const v8=$('#pr_bill_phone').value; if(v8.trim()) $('#pr_bill_phone').value=fmtPhoneTyped(v8); });
   $('#pr_poc_phone').addEventListener('blur', ()=>{
     const v9=$('#pr_poc_phone').value; if(v9.trim()) $('#pr_poc_phone').value=fmtPhoneTyped(v9); });
   $('#pr_photoadd').onclick=()=>{
