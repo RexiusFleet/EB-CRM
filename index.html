@@ -722,6 +722,11 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <div class="kv hide" id="seedoutrow"><span class="k" id="k_seed">Seed</span>
                 <span class="v" id="o_seed">—</span></div>
               <div class="kv total"><span class="k">Target price</span><span class="v" id="o_target">—</span></div>
+              <!-- Internal jobs are charged at cost, not at the target price
+                   (per Taylor 2026-12-29): show that one total on the quote. -->
+              <div class="kv total hide" id="inttotalrow" style="background:var(--panel-2);border:2px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px">
+                <span class="k">Internal job total <span class="small" style="font-weight:400">material at cost + labor + equipment, overhead included</span></span>
+                <span class="v" id="o_inttotal">—</span></div>
               <div class="kv hide" id="perloadrow"><span class="k" id="k_perload">Per truckload</span>
                 <span class="v" id="o_perload">—</span></div>
             </div>
@@ -1880,7 +1885,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29n-request-side-by-side';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29o-internal-total';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3836,6 +3841,14 @@ function show(v){
 function internalToggle(){
   const on=!!($('#q_internal')&&$('#q_internal').checked);
   ['q_intkindwrap','q_intnowrap'].forEach(id=>{ const e2=$('#'+id); if(e2) e2.classList.toggle('hide', !on); });
+  internalTotalDraw();
+}
+/* The internal total row on the quote: only while Internal job is ticked. */
+function internalTotalDraw(){
+  const row=$('#inttotalrow'); if(!row) return;
+  const on=!!($('#q_internal')&&$('#q_internal').checked);
+  row.classList.toggle('hide', !on);
+  if(on) $('#o_inttotal').textContent = State.intTotal==null ? '—' : money2(State.intTotal);
 }
 /* "CC #2026-041" — the chip/card label for an internal job; '' when off.
    A blank number still labels the chip (per Taylor 2026-11-03): the kind
@@ -4909,6 +4922,8 @@ function recalc(){
     } }
   $('#o_target').textContent=money(p.targetPrice!=null && seed.total
     ? p.targetPrice+seed.total : p.targetPrice);
+  State.intTotal = p.cost==null ? null : p.cost + (seed.on && seed.total>0 ? seed.total : 0);
+  internalTotalDraw();
   /* Multi-load projects also read as price per truckload -- the number the
      office compares against single-load jobs. Based on the bid when one is
      typed (that's the real price), the target otherwise. */
