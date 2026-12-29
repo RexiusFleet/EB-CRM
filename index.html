@@ -304,6 +304,33 @@ body.womode #boot{display:none}
 .wocard.open .woline{background:var(--panel-2);border-bottom:1px solid var(--line)}
 .wocard .wobody{padding:8px 14px 12px 30px}
 .wocard .woact2{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+/* request workflow: where it is, the price that was sent, the history */
+.wosteps{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:2px 0 10px;font-size:12px}
+.wostep{padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
+.wostep.done{color:var(--good);border-color:var(--good)}
+.wostep.now{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:600}
+.wostep.bad{color:#fff;background:var(--danger);border-color:var(--danger);font-weight:600}
+.wostep.skip{opacity:.45;text-decoration:line-through}
+.wostepsep{color:var(--muted)}
+.wosub{margin:14px 0 4px;font-family:var(--disp);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);font-weight:600}
+.woofferbox{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--panel-2);margin-bottom:4px}
+.woofferbox .wodl.total{font-weight:700;border-top:2px solid var(--line)}
+.woofferbox .wodl.total .wodk{color:var(--ink)}
+.woofferbox .wodk{flex:0 0 330px}
+.wolog{border-left:3px solid var(--line);padding-left:10px}
+.wologrow{display:flex;gap:10px;padding:3px 0;font-size:13px;align-items:baseline}
+.wologrow.note .wologtext{background:var(--panel-2);border:1px dashed var(--line);border-radius:8px;padding:2px 8px}
+.wologwhen{flex:0 0 118px;color:var(--muted);font-size:12px}
+.wologwho{flex:0 0 120px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wologwho.mgr{color:var(--accent)}
+.wologtext{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wonote{display:flex;gap:8px;margin-top:8px}
+.wonote input{flex:1}
+#q_reqcard{border:2px solid var(--accent);margin-bottom:16px}
+#q_reqcard .q_reqcols{columns:2;column-gap:28px}
+#q_reqcard .q_reqcols .wodl{break-inside:avoid}
+#q_reqcard .q_reqcols .wodk{flex:0 0 190px}
+@media(max-width:900px){#q_reqcard .q_reqcols{columns:1}.woofferbox .wodk{flex:0 0 auto}.wologrow{flex-wrap:wrap}.wologwhen,.wologwho{flex:0 0 auto}}
 /* label and answer both start at the left (per Taylor 2026-12-29) */
 .wodetail .wodl{display:flex;gap:14px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px;align-items:flex-start}
 .wodetail .wodl:last-child{border-bottom:0}
@@ -473,6 +500,15 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
 
   <!-- ============================ NEW QUOTE ============================ -->
   <section id="view-quote" class="hide">
+    <!-- The project request this quote answers, kept on screen while the
+         rep fills the quote in (per Taylor 2026-12-29) — and where the quote
+         is sent back to the manager for approval. -->
+    <div class="card hide" id="q_reqcard">
+      <h3><span id="q_reqtitle">Project request</span>
+        <button type="button" class="btn sm" id="q_reqtoggle"
+          style="background:rgba(255,255,255,.16);color:#fff;border-color:transparent">Hide</button></h3>
+      <div class="body" id="q_reqbody"></div>
+    </div>
     <div class="qgrid">
 
       <!-- LEFT: job + history -->
@@ -1831,7 +1867,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29l-hide-todo-prebook';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29m-request-workflow';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2419,6 +2455,28 @@ const DemoDB = {
   _wos: [],
   async listWorkOrders(){ return this._wos.slice().reverse(); },
   async getWorkOrder(id){ return this._wos.find(x=>String(x.id)===String(id)) || null; },
+  /* demo stand-ins for rpc wo_respond / wo_note (sql/65) */
+  async woRespond(id, approve, note){
+    const w=this._wos.find(x=>String(x.id)===String(id)); if(!w) throw new Error('not found');
+    if(w.stage!=='sent_for_approval') throw new Error('This request is not waiting for an answer.');
+    let sold=false;
+    if(approve && w.offer && w.offer.hold && w.quote_id){
+      const q=(this._quotes||[]).find(x=>String(x.id)===String(w.quote_id));
+      if(q && q.status==='sent' && q.scheduled_date){ q.status='won'; sold=true; }
+    }
+    const mine=State.user && String(State.user.id)===String(w.created_by);
+    Object.assign(w, {stage:approve?(sold?'scheduled':'approved'):'denied', decision:approve?'approved':'denied',
+      decision_note:note||null, decided_at:new Date().toISOString(), decided_by:'demo', last_note_by:mine?'manager':'blowers'});
+    w.log=(w.log||[]).concat([{at:new Date().toISOString(), by:'demo', side:mine?'manager':'blowers', kind:w.decision,
+      text:(approve?(sold?'Approved — the held slot is now a scheduled job.':'Approved — ready to schedule.'):'Denied.')+(note?' '+note:'')}]);
+    return w;
+  },
+  async woNote(id, text){
+    const w=this._wos.find(x=>String(x.id)===String(id)); if(!w) throw new Error('not found');
+    const side=WoPortal?'manager':'blowers';
+    w.last_note_by=side; w.log=(w.log||[]).concat([{at:new Date().toISOString(), by:'demo', side, kind:'note', text}]);
+    return w;
+  },
   async saveWorkOrder(w, id){
     if(id){ const ex=this._wos.find(x=>String(x.id)===String(id)); if(ex){ Object.assign(ex,w); return ex; } }
     const row=Object.assign({id:'wo'+Date.now()+Math.random().toString(36).slice(2,6),
@@ -2880,6 +2938,14 @@ const LiveDB = {
   async getWorkOrder(id){
     const r = await SB.rest('work_orders?select=*&id=eq.'+encodeURIComponent(id)+'&limit=1');
     return (r && r[0]) || null;
+  },
+  /* sql/65: the manager's answer, and notes from either side */
+  async woRespond(id, approve, note){
+    return SB.rest('rpc/wo_respond', {method:'POST',
+      body:JSON.stringify({p_id:id, p_approve:!!approve, p_note:note||null})});
+  },
+  async woNote(id, text){
+    return SB.rest('rpc/wo_note', {method:'POST', body:JSON.stringify({p_id:id, p_text:text})});
   },
   /* sql/62: which form a work-order-only sign-in gets, and its department */
   /* sql/63: admins list every sign-in and set its request role + department */
@@ -6216,6 +6282,7 @@ async function openQuote(r){
   State.fromBidId = r.bid_id || null;
   State.fromPrebookId = null;      // pbStartQuote re-arms it after opening
   State.fromWoId = r.work_order_id || null;
+  woLoadForQuote(State.fromWoId);
   State.bidNotes = r.bid_notes || null;
   if(State.fromBidId){
     /* The bid's photos arrive a moment later — by then the rep may have
@@ -10434,8 +10501,9 @@ async function woConvertQuote(w){
      trims anything the crew does not need before saving. */
   const sn=$('#q_sitenotes');
   if(sn){ sn.value=woSummary(w); try{ snGrow(); }catch(e){} }
-  State.fromWoId=w.id;
+  State.fromWoId=w.id; State.fromWo=w;
   if(w.kind==='project_request') prQuoteExtras(w);
+  woReqCardRender();
   try{ recalc(); }catch(e){}
   try{ renderBidPanel(); }catch(e){}
   if(w.kind==='project_request'){
@@ -10451,21 +10519,273 @@ async function woConvertQuote(w){
 async function woClose(w){
   const why=prompt('Close this work order without a bid or quote?\n\nReason (optional):','');
   if(why===null) return;
-  try{ await DB.saveWorkOrder(woStamp({status:'closed', close_reason:why.trim()||null}), w.id); }
+  try{ await DB.saveWorkOrder(woStamp(Object.assign({status:'closed', close_reason:why.trim()||null},
+      w.kind==='project_request' ? {last_note_by:'blowers', log:(Array.isArray(w.log)?w.log:[]).concat(
+        [woLogEntry('closed','Request closed.'+(why.trim()?' '+why.trim():''))])} : {})), w.id); }
   catch(e){ toast(e.message, true); return; }
   renderWo(); updateWoBadge();
 }
 async function woReopen(w){
-  try{ await DB.saveWorkOrder({status:'new', converted_to:null, close_reason:null,
-    reviewed_by:null, reviewed_at:null}, w.id); }
+  try{ await DB.saveWorkOrder(w.kind==='project_request'
+      ? { status:(w.bid_id||w.quote_id)?'converted':'new', close_reason:null,
+          log:(Array.isArray(w.log)?w.log:[]).concat([woLogEntry('reopened','Request reopened.')]) }
+      : {status:'new', converted_to:null, close_reason:null, reviewed_by:null, reviewed_at:null}, w.id); }
   catch(e){ toast(e.message, true); return; }
   renderWo(); updateWoBadge();
 }
+/* ============================ request workflow ============================
+   Per Taylor 2026-12-29 (sql/65). A project request moves through:
+     submitted -> (bid visit scheduled) -> quoting -> sent for approval
+       -> approved / denied -> scheduled
+   work_orders.stage says where it is, .offer is the price that was sent to
+   the manager, .log is the running history both sides read. Blowers moves it
+   forward by scheduling a bid visit, creating the quote, and sending the
+   quote back; the manager approves or denies (rpc wo_respond). Approving a
+   quote that is on HOLD turns it into a sold, scheduled job. */
+const WO_STAGES={ submitted:'Submitted', bid_scheduled:'Bid visit scheduled', quoting:'Quote in progress',
+  sent_for_approval:'Quote sent for approval', approved:'Approved — needs a date',
+  denied:'Denied', scheduled:'Approved and scheduled', closed:'Closed' };
+const WO_STAGE_TAG={ submitted:'w', bid_scheduled:'', quoting:'', sent_for_approval:'w',
+  approved:'g', denied:'d', scheduled:'g', closed:'d' };
+function woStage(w){
+  if(!w || w.kind!=='project_request') return null;
+  if(w.status==='closed') return 'closed';
+  if(w.stage && WO_STAGES[w.stage]) return w.stage;
+  return w.quote_id ? 'quoting' : w.bid_id ? 'bid_scheduled' : 'submitted';   // sent before sql/65
+}
+/* whose move it is: 'blowers' | 'manager' | 'done' */
+function woTurn(w){
+  if(w.kind!=='project_request') return w.status==='new' ? 'blowers' : 'done';
+  const s=woStage(w);
+  return (s==='scheduled'||s==='closed') ? 'done' : s==='sent_for_approval' ? 'manager' : 'blowers';
+}
+/* needs a reviewer's attention NOW (the red count): new, answered, or a note from the manager */
+function woNeedsBlowers(w){
+  if(w.kind!=='project_request') return w.status==='new';
+  const s=woStage(w);
+  if(s==='submitted'||s==='approved'||s==='denied') return true;
+  return woTurn(w)!=='done' && w.last_note_by==='manager';
+}
+function woNeedsManager(w){
+  if(w.kind!=='project_request') return false;
+  return woStage(w)==='sent_for_approval' || (woTurn(w)!=='done' && w.last_note_by==='blowers' &&
+    Array.isArray(w.log) && w.log.length && w.log[w.log.length-1].kind==='note');
+}
+function woStepsHtml(w){
+  const s=woStage(w);
+  const steps=[['submitted','Submitted'],['bid_scheduled','Bid visit'],['quoting','Quote'],
+    ['sent_for_approval','Sent for approval'],['approved', s==='denied'?'Denied':'Approved'],['scheduled','Scheduled']];
+  const order={submitted:0,bid_scheduled:1,quoting:2,sent_for_approval:3,approved:4,denied:4,scheduled:5,closed:-1};
+  const at=order[s];
+  return '<div class="wosteps">'+steps.map((x,i)=>{
+    const skipped = i===1 && !w.bid_id && at>1;                 // went straight to a quote
+    const cls = s==='closed' ? '' : skipped ? 'skip' : i<at ? 'done' : i===at ? (s==='denied'?'bad':'now') : '';
+    return '<span class="wostep '+cls+'">'+(i<at&&!skipped?'✓ ':'')+esc(x[1])+'</span>';
+  }).join('<span class="wostepsep">›</span>')+
+  (s==='closed' ? '<span class="tag d" style="margin-left:8px">closed</span>' : '')+'</div>';
+}
+function woLogEntry(kind, text){
+  return { at:new Date().toISOString(), side:'blowers', kind:kind, text:text,
+    by:(People.map && State.user && People.map.get(String(State.user.id)) && People.map.get(String(State.user.id)).name)
+       || String((State.user&&State.user.email)||'Blowers').split('@')[0] };
+}
+function woLogDraw(box, w){
+  if(!box) return;
+  const log=[{at:w.created_at, by:woWho(w), side:'manager', kind:'submitted', text:'Request submitted.'}]
+    .concat(Array.isArray(w.log)?w.log:[]);
+  box.innerHTML=log.map(e9=>{
+    const d=new Date(e9.at);
+    const when=isNaN(d) ? '' : d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+
+      d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+    return '<div class="wologrow'+(e9.kind==='note'?' note':'')+'"><span class="wologwhen">'+esc(when)+'</span>'+
+      '<span class="wologwho '+(e9.side==='manager'?'mgr':'')+'">'+esc(e9.by||'')+'</span>'+
+      '<span class="wologtext">'+esc(e9.text||'')+'</span></div>';
+  }).join('');
+}
+const money0 = v => (v==null||isNaN(v)) ? '—' : '$'+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+/* The internal price: material at cost + labor + equipment, with the overhead
+   split across the labor and equipment buckets in proportion to each. Retail
+   value is the quote's target price. */
+function woOfferFromQuote(q, w){
+  if(q.material_cost==null) return null;                 // a product with no cost cannot be priced
+  const r2=v=>Math.round(v*100)/100;
+  const mat=(Number(q.material_cost)||0)+(Number(q.seed_cost)||0);
+  const lab=Number(q.labor_cost)||0, eq=Number(q.equip_cost)||0, oh=Number(q.overhead)||0;
+  const base=lab+eq, ohLab= base>0 ? oh*lab/base : oh/2;
+  const labor=r2(lab+ohLab), equipment=r2(eq+(oh-ohLab)), material=r2(mat);
+  const hold = q.status==='sent' && !!q.scheduled_date;
+  const sold = q.status==='won' && !!q.scheduled_date;
+  return { quote_id:q.id, product:q.product||null, yards:q.yards!=null?Number(q.yards):null,
+    material:material, labor:labor, equipment:equipment, total:r2(material+labor+equipment),
+    retail: q.target_price!=null ? r2(Number(q.target_price)) : null,
+    hold:hold, sold:sold, date:q.scheduled_date||null, time:q.scheduled_time||null,
+    needed_by:(w&&w.wanted_date)||null };
+}
+function woOfferRowsHtml(o){
+  const row=(k,v,cls)=>'<div class="wodl'+(cls?' '+cls:'')+'"><span class="wodk">'+esc(k)+'</span><span class="wodv mono">'+esc(v)+'</span></div>';
+  return '<div class="wodetail">'+
+    row('Material at cost'+(o.product?' — '+o.product+(o.yards!=null?', '+o.yards+' yd':''):''), money0(o.material))+
+    row('Labor (with its share of overhead)', money0(o.labor))+
+    row('Equipment (with its share of overhead)', money0(o.equipment))+
+    row('Total for your department', money0(o.total), 'total')+
+    row('Retail value', money0(o.retail))+'</div>';
+}
+function woOfferBlock(w){
+  const o=w.offer||{}, s=woStage(w), box=el('div','woofferbox');
+  const when = o.date ? dfmt(o.date)+(o.time?' at '+fmtMin(toMin(String(o.time).slice(0,5))):'') : '';
+  box.innerHTML='<div class="wosub" style="margin-top:0">Quote sent for approval'+
+      (o.sent_at?' <span class="small muted" style="text-transform:none;letter-spacing:0;font-weight:400">· '+
+        esc(o.sent_by||'')+', '+esc(dfmt(String(o.sent_at).slice(0,10)))+'</span>':'')+'</div>'+
+    woOfferRowsHtml(o)+
+    '<div class="small" style="margin-top:8px">'+
+      (s==='scheduled' ? '📅 <b>Scheduled'+(when?' for '+esc(when):'')+'.</b>'
+       : o.hold ? '📌 <b>A slot is on hold'+(when?' for '+esc(when):'')+'.</b> Approving turns it into a scheduled job.'
+       : o.sold ? '📅 <b>Already scheduled'+(when?' for '+esc(when):'')+'.</b>'
+       : 'No date is held yet'+(o.needed_by?' — you asked for it by <b>'+esc(dfmt(o.needed_by))+'</b>':'')+
+         '. Blowers schedules it after approval.')+
+    '</div>'+
+    (o.note?'<div class="wonotes small" style="margin-top:8px"><b>From Blowers:</b> '+esc(o.note)+'</div>':'')+
+    (w.decision ? '<div class="small" style="margin-top:8px"><span class="tag '+(w.decision==='approved'?'g':'d')+'">'+
+        esc(w.decision)+'</span> '+esc(w.decided_by||'')+(w.decided_at?', '+esc(dfmt(String(w.decided_at).slice(0,10))):'')+
+        (w.decision_note?' — '+esc(w.decision_note):'')+'</div>' : '');
+  return box;
+}
+/* ---- manager: approve / deny ---- */
+async function woRespond(w, approve, note){
+  note=String(note||'').trim();
+  if(!approve && !note && !confirm('Deny this quote without a note to Blowers?')) return;
+  if(approve && !confirm('Approve this quote for '+money0((w.offer||{}).total)+'?'+
+      ((w.offer||{}).hold ? '\n\nThe held slot becomes a scheduled job.' : ''))) return;
+  try{ await DB.woRespond(w.id, approve, note||null); }
+  catch(e){ toast(e.message||'That did not save.', true); return; }
+  toast(approve ? '✓ Approved — Blowers has been told.' : 'Denied — Blowers has been told.', false);
+  await renderWo(); updateWoBadge();
+}
+/* ---- Blowers: schedule a bid visit straight from the request ---- */
+let BvCtx=null;
+function openBidVisitFor(w){
+  const d=$('#bvdlg'); if(!d) return;
+  BvCtx={wo:w};
+  const t=new Date(); t.setDate(t.getDate()+1);
+  $('#bv_date').value=calFmt(t);
+  $('#bv_who').value=(State.user&&State.user.email)||'';
+  $('#bverr').innerHTML='';
+  const h=d.querySelector('h2'), p9=d.querySelector('p');
+  if(h){ h._orig=h._orig||h.textContent; h.textContent='Schedule a bid for '+(w.customer_name||'this request'); }
+  if(p9){ p9._orig=p9._orig||p9.innerHTML;
+    p9.innerHTML='Pencils a dashed BID chip onto the calendar at '+esc([w.address_raw,w.city].filter(Boolean).join(', ')||'the job site')+
+      '. Tap the chip (or Open bid on the request) to fill out the bid, then convert it to the quote.'; }
+  try{ d.showModal(); }catch(e){}
+}
+async function woScheduleBid(w){
+  const payload=Object.assign({ customer_name:w.customer_name||null, phone:(w.request&&w.request.poc_phone)||w.phone||null,
+      address_raw:w.address_raw||null, city:w.city||null, zip:w.zip||null,
+      product:w.product||null, notes:woSummary(w),
+      created_by:(State.user&&State.user.email)||null, work_order_id:w.id,
+      assigned_to:$('#bv_who').value.trim()||null,
+      remind_days:$('#bv_remind').value===''?null:Number($('#bv_remind').value),
+      scheduled_date:$('#bv_date').value||null, scheduled_time:$('#bv_time').value||null,
+      scheduled_hours:parseFloat($('#bv_hours').value)||1 }, prBidExtras(w));
+  const b=await DB.saveBid(payload);
+  if(DB.mode!=='demo' && !b) throw new Error('The bid was not saved.');
+  const when=dfmt(payload.scheduled_date)+(payload.scheduled_time?' at '+fmtMin(toMin(payload.scheduled_time)):'');
+  await DB.saveWorkOrder(woStamp({status:'converted', converted_to:'bid', bid_id:b.id, stage:'bid_scheduled',
+    last_note_by:'blowers',
+    log:(Array.isArray(w.log)?w.log:[]).concat([woLogEntry('bid', 'Bid visit scheduled for '+when+'.')])}), w.id);
+  try{ bustCalCache(); bidReminders().catch(()=>{}); }catch(e){}
+  toast('📌 Bid visit penciled onto '+when+' — it is on the calendar, and the manager can see it on the request.', false);
+  await renderWo(); updateWoBadge();
+}
+/* ---- Blowers: the request rides along on the quote form ---- */
+function woReqCardRender(){
+  const card=$('#q_reqcard'); if(!card) return;
+  const w=State.fromWo;
+  const on=!!(w && w.kind==='project_request' && State.fromWoId && String(State.fromWoId)===String(w.id));
+  card.classList.toggle('hide', !on);
+  if(!on) return;
+  const s=woStage(w), body=$('#q_reqbody');
+  $('#q_reqtitle').innerHTML='Project request — '+esc(w.customer_name||'')+
+    (w.department?' <span class="muted small">'+esc(w.department)+(w.project_no?' · #'+esc(w.project_no):'')+'</span>':'')+
+    ' <span class="tag '+WO_STAGE_TAG[s]+'" style="margin-left:6px">'+esc(WO_STAGES[s])+'</span>';
+  body.innerHTML=woStepsHtml(w)+'<div class="q_reqcols">'+woDetailHtml(prLines(w))+'</div>'+
+    '<div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>'+
+    (w.offer ? '<div id="q_reqoffer" style="margin-top:10px"></div>' : '')+
+    '<div class="woact" style="align-items:center"></div><div class="small muted" id="q_reqhint" style="margin-top:6px"></div>';
+  prPhotosDraw(body.querySelector('.prph'), w.photos||[], false);
+  if(w.offer) body.querySelector('#q_reqoffer').appendChild(woOfferBlock(w));
+  const act=body.querySelector('.woact');
+  const b=el('button','btn'); b.type='button'; b.id='q_reqsend';
+  b.textContent = s==='sent_for_approval' ? 'Send an updated quote to the manager'
+    : (s==='approved'||s==='scheduled') ? 'Re-send the quote to the manager' : 'Send the quote to the manager for approval';
+  b.style.cssText='background:var(--accent);color:var(--accent-ink)';
+  b.onclick=()=>woSendDialog();
+  act.appendChild(b);
+  $('#q_reqhint').textContent = !State.savedQuoteId
+    ? 'Fill in and SAVE the quote first. To hold a slot for this job, pick the date and truck and press Hold; otherwise just Save quote.'
+    : s==='approved' ? 'Approved by the manager — pick the date and truck and press Schedule.'
+    : s==='scheduled' ? 'This job is scheduled.'
+    : 'Sends the price breakdown from the quote as last saved. Hold first if you want the slot held while they decide.';
+}
+async function woLoadForQuote(id){
+  if(!id){ State.fromWo=null; woReqCardRender(); return; }
+  if(State.fromWo && String(State.fromWo.id)===String(id)){ woReqCardRender(); return; }
+  State.fromWo=null; woReqCardRender();
+  let w=null; try{ w=await DB.getWorkOrder(id); }catch(e){}
+  if(String(State.fromWoId||'')!==String(id)) return;            // a different quote is open by now
+  State.fromWo=w; woReqCardRender();
+}
+async function woSendDialog(){
+  const w=State.fromWo; if(!w) return;
+  if(!State.savedQuoteId){ toast('Save the quote first — the price comes from the saved quote.', true); return; }
+  let q=null; try{ q=await DB.getQuote(State.savedQuoteId); }catch(e){}
+  if(!q){ toast('The saved quote was not found — save it again.', true); return; }
+  const o=woOfferFromQuote(q, w);
+  if(!o){ toast('This product has no cost on the Rate Card, so there is no price to send.', true); return; }
+  const old=$('#wosend'); if(old) old.remove();
+  const wrap=document.createElement('div'); wrap.id='wosend';
+  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:150;display:flex;align-items:center;justify-content:center;padding:16px';
+  const when = o.date ? dfmt(o.date)+(o.time?' at '+fmtMin(toMin(String(o.time).slice(0,5))):'') : '';
+  wrap.innerHTML='<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:16px">'+
+    '<b style="font-size:18px">Send to '+esc(woWho(w))+' for approval</b>'+
+    '<div class="small muted" style="margin:2px 0 10px">'+esc(w.customer_name||'')+(w.department?' · '+esc(w.department):'')+
+      ' — from the quote as last saved</div>'+
+    woOfferRowsHtml(o)+
+    '<div class="small" style="margin-top:10px">'+
+      (o.hold ? '📌 <b>A hold is on the calendar for '+esc(when)+'.</b> If the manager approves, it becomes a scheduled job automatically.'
+       : o.sold ? '📅 This quote is already scheduled for '+esc(when)+'.'
+       : 'No hold on the calendar'+(o.needed_by?' (they asked for it by '+esc(dfmt(o.needed_by))+')':'')+
+         '. To hold a slot, cancel, press <b>Hold</b> on the quote, then send. Without a hold you schedule it after they approve.')+'</div>'+
+    '<label class="f" style="margin-top:12px">Note to the manager <span class="small muted">optional</span></label>'+
+    '<textarea id="wosend_note" rows="2" placeholder="Anything they should know about the price or the date"></textarea>'+
+    '<div class="woact"><button type="button" class="btn" id="wosend_go" style="background:var(--good);color:#fff">Send for approval</button>'+
+    '<button type="button" class="btn ghost" id="wosend_x">Cancel</button></div><div id="wosend_err"></div></div>';
+  document.body.appendChild(wrap);
+  const close=()=>wrap.remove();
+  wrap.addEventListener('click', e=>{ if(e.target===wrap) close(); });
+  wrap.querySelector('#wosend_x').onclick=close;
+  wrap.querySelector('#wosend_go').onclick=async()=>{
+    const go=wrap.querySelector('#wosend_go'); go.disabled=true;
+    try{
+      const note=wrap.querySelector('#wosend_note').value.trim()||null;
+      const me=woLogEntry('sent','');
+      const offer=Object.assign({}, o, {note:note, sent_at:me.at, sent_by:me.by});
+      me.text='Quote sent for approval — '+money0(o.total)+' (retail value '+money0(o.retail)+')'+
+        (o.hold?', slot on hold for '+when:'')+'.'+(note?' '+note:'');
+      let cur=null; try{ cur=await DB.getWorkOrder(w.id); }catch(e){}
+      const saved=await DB.saveWorkOrder(woStamp({ status:'converted', quote_id:q.id,
+        stage:'sent_for_approval', offer:offer, decision:null, decision_note:null, decided_at:null, decided_by:null,
+        last_note_by:'blowers', log:(Array.isArray((cur||w).log)?(cur||w).log:[]).concat([me]) }), w.id);
+      State.fromWo=saved||Object.assign({}, w, {stage:'sent_for_approval', offer:offer});
+      close(); woReqCardRender(); updateWoBadge();
+      toast('✓ Sent to '+woWho(w)+' for approval. It shows on the Work Orders tab as waiting on the manager.', false);
+    }catch(e){ wrap.querySelector('#wosend_err').innerHTML='<div class="note bad">'+esc(e.message||'Not sent.')+'</div>'; go.disabled=false; }
+  };
+}
 /* One line per work order / project request; CLICK THE LINE to open it in
    place (per Taylor 2026-12-29: no pop-up window and no row of buttons on
-   the line). Every answer, the files, and Convert to bid / Convert to quote
-   are inside the opened panel. Which lines are open survives the list's own
-   refreshes (WoSt.open). Labels and answers both read from the left. */
+   the line). Every answer, the files, the price sent for approval, the
+   history and the next step are inside the opened panel. Which lines are
+   open survives the list's own refreshes (WoSt.open). */
 function woDetailHtml(lines){
   return '<div class="wodetail">'+lines.map(x=>
     '<div class="wodl"><span class="wodk">'+esc(x[0])+'</span><span class="wodv">'+esc(x[1])+'</span></div>').join('')+'</div>';
@@ -10473,12 +10793,18 @@ function woDetailHtml(lines){
 function woCard(w, review){
   const c=el('div','wocard');
   const isReq=w.kind==='project_request', q=w.request||{};
+  const stage=woStage(w), turn=woTurn(w);
   const me=State.user && String(State.user.id)===String(w.created_by);
   const urgent=w.timeframe==='asap';
   const contact=[w.phone?fmtPhoneTyped(w.phone):'', w.email||''].filter(Boolean).join(' · ');
   const addr=[w.address_raw, w.city, w.zip].filter(Boolean).join(', ');
   let status='';
-  if(w.status==='converted')
+  if(isReq){
+    status='<span class="tag '+WO_STAGE_TAG[stage]+'">'+esc(WO_STAGES[stage])+'</span>'+
+      (turn!=='done' ? ' <span class="small muted">'+((turn==='manager')===(!review)
+          ? '← your move' : (turn==='manager' ? 'waiting on the manager' : 'with Blowers'))+'</span>' : '')+
+      (w.status==='closed' && w.close_reason ? ' <span class="small muted">'+esc(w.close_reason)+'</span>' : '');
+  }else if(w.status==='converted')
     status='<span class="tag g">'+(w.converted_to==='bid'
       ? (w.quote_id?'made into a bid, then quoted':'made into a bid') : 'made into a quote')+'</span>';
   else if(w.status==='closed')
@@ -10511,9 +10837,16 @@ function woCard(w, review){
       (addr?'<div class="small" style="margin-top:2px;padding-left:18px">'+esc(addr)+'</div>':'')+
       '<div class="wofacts small" style="padding-left:18px">'+facts+'<span>'+status+'</span></div>'+
     '</div>'+
-    '<div class="wobody hide">'+woDetailHtml(lines)+
-      '<div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>'+
+    '<div class="wobody hide">'+
+      (isReq ? woStepsHtml(w) : '')+
+      '<div class="wooffer"></div>'+
       '<div class="woact"></div><div class="woact2 small"></div>'+
+      (isReq ? '<div class="wosub">The request</div>' : '')+
+      woDetailHtml(lines)+
+      '<div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>'+
+      (isReq ? '<div class="wosub">History and notes</div><div class="wolog"></div>'+
+        '<div class="wonote"><input type="text" class="wonote_in" placeholder="Add a note for '+
+          (review?'the manager':'Blowers')+'…"><button type="button" class="btn ghost sm wonote_go">Add note</button></div>' : '')+
     '</div>';
   const line=c.querySelector('.woline'), body=c.querySelector('.wobody');
   const act=c.querySelector('.woact'), act2=c.querySelector('.woact2');
@@ -10532,22 +10865,62 @@ function woCard(w, review){
     b.onclick=async()=>{ b.disabled=true; try{ await fn(); }finally{ b.disabled=false; } };
     box.appendChild(b); return b; };
   const link='background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px';
-  if(w.status==='new'){
+  const solid=col=>'color:#fff;background:'+col+';border-color:'+col;
+  const openBidBtn=()=>mk(act,'Open bid','',async()=>{
+    let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
+    if(b) openBid(b); else toast('That bid was not found.', true); });
+  const openQuoteBtn=(label,style)=>mk(act,label||'Open quote',style||'color:var(--good);border-color:var(--good)',async()=>{
+    let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
+    if(r) openQuote(r); else toast('That quote was not found.', true); });
+  if(isReq){
+    /* ---- project request: the next step depends on where it is ---- */
+    const ob=c.querySelector('.wooffer');
+    if(w.offer) ob.appendChild(woOfferBlock(w));
     if(review){
-      mk(act,'Convert to bid','color:#fff;background:var(--warn);border-color:var(--warn)',()=>woConvertBid(w),'btn');
-      mk(act,'Convert to quote','color:#fff;background:var(--good);border-color:var(--good)',()=>woConvertQuote(w),'btn');
+      if(stage!=='closed' && stage!=='scheduled'){
+        if(!w.bid_id && !w.quote_id) mk(act,'Schedule a bid', solid('var(--warn)'), async()=>openBidVisitFor(w), 'btn');
+        if(!w.quote_id) mk(act,'Create a quote', solid('var(--good)'), ()=>woConvertQuote(w), 'btn');
+      }
+      if(w.bid_id) openBidBtn();
+      if(w.quote_id) openQuoteBtn(stage==='approved' ? 'Open the quote to schedule it'
+        : stage==='denied' ? 'Open the quote to revise it' : 'Open quote',
+        (stage==='approved'||stage==='denied') ? solid('var(--good)') : '');
+      if(stage!=='closed' && stage!=='scheduled'){
+        mk(act2,'Update the request details', link, async()=>woEdit(w), 'wolink');
+        mk(act2,'Close this request', link, ()=>woClose(w), 'wolink');
+      }else if(stage==='closed') mk(act2,'Reopen', link, ()=>woReopen(w), 'wolink');
+    }else{
+      if(stage==='sent_for_approval'){
+        const nt=el('input'); nt.type='text'; nt.className='wodecide_in';
+        nt.placeholder='A note back to Blowers (optional — say why if you deny)';
+        nt.style.cssText='flex:1 1 260px;min-width:200px';
+        act.appendChild(nt);
+        mk(act,'Approve', solid('var(--good)'), ()=>woRespond(w, true, nt.value), 'btn');
+        mk(act,'Deny', solid('var(--danger)'), ()=>woRespond(w, false, nt.value), 'btn');
+      }
+      if(me && w.status==='new') mk(act2,'Edit my request', link, async()=>woEdit(w), 'wolink');
+    }
+    woLogDraw(c.querySelector('.wolog'), w);
+    const ni=c.querySelector('.wonote_in'), ng=c.querySelector('.wonote_go');
+    const send=async()=>{ const t=ni.value.trim(); if(!t) return;
+      ng.disabled=true;
+      try{ await DB.woNote(w.id, t); ni.value=''; await renderWo(); updateWoBadge(); }
+      catch(e){ toast(e.message||'The note was not saved.', true); }
+      finally{ ng.disabled=false; } };
+    ng.onclick=send;
+    ni.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); send(); } });
+  }else if(w.status==='new'){
+    if(review){
+      mk(act,'Convert to bid', solid('var(--warn)'),()=>woConvertBid(w),'btn');
+      mk(act,'Convert to quote', solid('var(--good)'),()=>woConvertQuote(w),'btn');
     }
     /* the two rarely-needed ones stay reachable, small, under the buttons */
     if(me || review) mk(act2,'Edit', link, async()=>woEdit(w), 'wolink');
     if(review) mk(act2,'Close without a bid or quote', link, ()=>woClose(w), 'wolink');
   }else if(review){
-    /* both links when it went request -> bid -> quote */
-    if(w.bid_id) mk(act,'Open bid','',async()=>{
-      let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
-      if(b) openBid(b); else toast('That bid was not found.', true); });
-    if(w.quote_id) mk(act,'Open quote','color:var(--good);border-color:var(--good)',async()=>{
-      let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
-      if(r) openQuote(r); else toast('That quote was not found.', true); });
+    /* both links when it went work order -> bid -> quote */
+    if(w.bid_id) openBidBtn();
+    if(w.quote_id) openQuoteBtn();
     if(w.status==='closed') mk(act2,'Reopen', link, ()=>woReopen(w), 'wolink');
   }
   if(!act.children.length) act.remove();
@@ -10578,42 +10951,60 @@ async function renderWo(){
     return;
   }
   try{ await loadPeople(); }catch(e){}
-  const open=rows.filter(w=>w.status==='new').sort((a,b)=>
-    (woTfRank(a.timeframe)-woTfRank(b.timeframe)) ||
-    String(a.created_at||'').localeCompare(String(b.created_at||'')));
-  const done=rows.filter(w=>w.status!=='new').slice(0,40);
-  $('#wo_count').textContent = open.length ? '· '+open.length+' waiting' : '';
+  WoSt.rows=rows;
+  /* Grouped by whose move it is, so nothing gets lost: what needs THIS
+     person first, then what is in progress, what is waiting on the other
+     side, and what is finished. */
+  const byUrgency=(a,b)=>(woTfRank(a.timeframe)-woTfRank(b.timeframe)) ||
+    String(a.created_at||'').localeCompare(String(b.created_at||''));
+  const live=rows.filter(w=>woTurn(w)!=='done');
+  const needs=live.filter(review ? woNeedsBlowers : woNeedsManager).sort(byUrgency);
+  const rest=live.filter(w=>needs.indexOf(w)<0).sort(byUrgency);
+  const mineInProgress = review ? rest.filter(w=>woTurn(w)==='blowers') : [];
+  const otherSide = review ? rest.filter(w=>woTurn(w)==='manager') : rest;
+  const done=rows.filter(w=>woTurn(w)==='done').slice(0,40);
+  $('#wo_count').textContent = needs.length ? '· '+needs.length+(review?' need you':' need your answer') : '';
   box.innerHTML='';
   const head=(t,n)=>{ const h=el('div','kv'); h.style.cssText='border:0;padding:4px 0 8px';
     h.innerHTML='<span class="k" style="font-weight:600;color:var(--ink)">'+esc(t)+
       ' <span class="tag">'+n+'</span></span>'; return h; };
-  box.appendChild(head('Waiting for review', open.length));
-  if(!open.length) box.appendChild(el('div','empty small', review
-    ? 'Nothing waiting — new work orders and project requests land here.' : 'Nothing waiting. Fill in the form to send one.'));
-  open.forEach(w=>box.appendChild(woCard(w, review)));
-  if(done.length){
-    const h2=head('Handled — most recent', done.length); h2.style.paddingTop='14px';
-    box.appendChild(h2);
-    done.forEach(w=>box.appendChild(woCard(w, review)));
-  }
+  const section=(title, list, emptyText, pad)=>{
+    if(!list.length && !emptyText) return;
+    const h=head(title, list.length); if(pad) h.style.paddingTop='14px';
+    box.appendChild(h);
+    if(!list.length) box.appendChild(el('div','empty small', emptyText));
+    list.forEach(w=>box.appendChild(woCard(w, review)));
+  };
+  section(review ? 'Needs you' : 'Needs your answer', needs, review
+    ? 'Nothing needs you right now — new work orders, new requests and manager answers land here.'
+    : (prUser ? 'Nothing needs your answer. Quotes sent back for your approval show here.' : 'Nothing waiting. Fill in the form to send one.'));
+  section('In progress with Blowers', mineInProgress, '', true);
+  section(review ? 'Waiting on the manager' : 'With Blowers', otherSide, '', true);
+  section('Finished — most recent', done, '', true);
 }
 /* The red count on the Work Orders tab: how many are waiting for review. */
 async function updateWoBadge(){
   const dot=$('#wodot'); if(!dot) return;
   let n=0;
-  if(!WoPortal && DB.listWorkOrders && (DB.mode==='demo' || State.user)){
+  if(DB.listWorkOrders && (DB.mode==='demo' || State.user)){
     try{
-      const open=((await DB.listWorkOrders())||[]).filter(w=>w.status==='new');
-      n=open.length;
-      /* a pop-up for ones that arrived since the last look (not on first load) */
-      const fresh = WoSt.seen ? open.filter(w=>!WoSt.seen.has(String(w.id))) : [];
-      WoSt.seen = new Set(open.map(w=>String(w.id)));
+      const rows=(await DB.listWorkOrders())||[];
+      const mine=rows.filter(WoPortal ? woNeedsManager : woNeedsBlowers);
+      n=mine.length;
+      /* a pop-up for what arrived or changed since the last look (not on first load) */
+      const key=w=>String(w.id)+':'+(woStage(w)||w.status)+':'+((w.log||[]).length);
+      const fresh = WoSt.seen ? mine.filter(w=>!WoSt.seen.has(key(w))) : [];
+      WoSt.seen = new Set(mine.map(key));
       if(fresh.length){
-        const w0=fresh[0];
-        toast('📥 New '+(w0.kind==='project_request'
-            ? 'project request'+(w0.department?' from '+w0.department:'') : 'work order')+
-          (w0.customer_name?': '+w0.customer_name:'')+
-          (fresh.length>1?' (+'+(fresh.length-1)+' more)':'')+' — see the Work Orders tab.', false);
+        const w0=fresh[0], st=woStage(w0), last=(w0.log||[])[(w0.log||[]).length-1];
+        const what = WoPortal
+          ? (st==='sent_for_approval' ? 'Blowers sent a quote for your approval' : 'A note from Blowers')
+          : (w0.kind!=='project_request' ? 'New work order'
+             : st==='approved' ? 'Approved by the manager' : st==='denied' ? 'Denied by the manager'
+             : (last && last.kind==='note') ? 'A note from the manager'
+             : 'New project request'+(w0.department?' from '+w0.department:''));
+        toast('📥 '+what+(w0.customer_name?': '+w0.customer_name:'')+
+          (fresh.length>1?' (+'+(fresh.length-1)+' more)':'')+'.', false);
         if(!$('#view-wo').classList.contains('hide') && !WoSt.editId) renderWo();
       }
     }catch(e){ n=0; }
@@ -10762,7 +11153,7 @@ function prReset(){
 }
 function prEdit(w){
   const q=w.request||{}, a=q.additives||{};
-  WoSt.editId=w.id; WoSt.editKind='project_request';
+  WoSt.editId=w.id; WoSt.editKind='project_request'; WoSt.editRow=w;
   const set=(id,val)=>{ $('#'+id).value=(val==null?'':val); };
   set('pr_dept',w.department); set('pr_job',w.customer_name); set('pr_projno',w.project_no);
   set('pr_address',w.address_raw); set('pr_city',w.city); set('pr_zip',w.zip);
@@ -10815,6 +11206,11 @@ async function prSave(){
     if(!id){
       if(State.user&&State.user.id) pl.created_by=State.user.id;
       pl.created_by_email=(State.user&&State.user.email)||null;
+      pl.stage='submitted';
+    }else if(!WoPortal && WoSt.editRow && String(WoSt.editRow.id)===String(id)){
+      /* Blowers updated the details: say so in the history the manager reads */
+      pl.last_note_by='blowers';
+      pl.log=(Array.isArray(WoSt.editRow.log)?WoSt.editRow.log:[]).concat([woLogEntry('edited','Request details updated.')]);
     }
     const saved=await DB.saveWorkOrder(pl, id);
     if(DB.mode!=='demo' && !saved) throw new Error(id
@@ -10919,6 +11315,15 @@ function prQuoteExtras(w){
     if([...$('#q_depth').options].some(o=>o.value===dv)) $('#q_depth').value=dv;
   }
   if(q.sqft>0) SiteVisit.meas=[{label:'From the request', l:'', w:'', sf:Math.round(q.sqft)}];
+  /* a department-billed request is an internal job: tick the box and carry
+     the project number over ("CM9448" -> CM # 9448) */
+  if(q.billing!=='customer'){
+    const m9=String(w.project_no||'').trim().match(/^(CC|RC|RM|CM)\s*#?\s*-?\s*(.+)$/i);
+    $('#q_internal').checked=true;
+    if(m9){ $('#q_intkind').value=m9[1].toUpperCase(); $('#q_intno').value=m9[2].trim(); }
+    else if(w.project_no) $('#q_intno').value=w.project_no;
+    try{ internalToggle(); }catch(e){}
+  }
   if((w.photos||[]).length) poolAdd(w.photos.map(p=>Object.assign({},p)));
 }
 /* One window for the whole request, from the queue, a bid or a quote. A
@@ -11101,6 +11506,8 @@ function woWire(){
   prWire();
   $('#wo_save').onclick=woSave;
   $('#wo_clear').onclick=()=>{ woReset(); woMsg(''); };
+  { const tg=$('#q_reqtoggle'); if(tg) tg.onclick=()=>{ const bd=$('#q_reqbody');
+      const hid=bd.classList.toggle('hide'); tg.textContent=hid?'Show':'Hide'; }; }
   woProdWire();
   $('#wo_phone').addEventListener('blur', ()=>{
     const v=$('#wo_phone').value; if(v.trim()) $('#wo_phone').value=fmtPhoneTyped(v); });
@@ -11895,7 +12302,7 @@ async function convertBid(id){
     slotDurTouched=false;
   }
   State.fromBidId=b.id; State.bidNotes=b.notes||null;
-  if(b.work_order_id) State.fromWoId=b.work_order_id;
+  if(b.work_order_id){ State.fromWoId=b.work_order_id; woLoadForQuote(State.fromWoId); }
   /* Bid notes ride to the CREW now (per Taylor 2026-12-06, reversing the
      old rep-only rule): they copy into Site notes — which already reach
      the crew card and the Google event body — where the rep can trim
@@ -12203,6 +12610,9 @@ async function renderBidConnect(){
 }
 function openBidVisitDialog(){
   const d=$('#bvdlg'); if(!d) return;
+  BvCtx=null;                                         // the quote's own bid visit
+  { const h=d.querySelector('h2'), p9=d.querySelector('p');
+    if(h&&h._orig) h.textContent=h._orig; if(p9&&p9._orig) p9.innerHTML=p9._orig; }
   const t=new Date(); t.setDate(t.getDate()+1);
   $('#bv_date').value=calFmt(t);
   $('#bv_who').value=(State.user&&State.user.email)||'';
@@ -13744,10 +14154,29 @@ async function saveQuote(status, opts){
     /* A quote that came from a work order (straight, or through its bid)
        marks the work order handled (never blocks the quote save). */
     if(State.fromWoId && saved && saved.id){
-      try{ await DB.saveWorkOrder(Object.assign({status:'converted', quote_id:saved.id},
-        State.fromBidId ? {} : {converted_to:'quote'},
-        {reviewed_by:(State.user&&State.user.email)||null, reviewed_at:new Date().toISOString()}),
-        State.fromWoId); updateWoBadge(); }catch(e){}
+      try{
+        let w9=(State.fromWo && String(State.fromWo.id)===String(State.fromWoId)) ? State.fromWo : null;
+        if(!w9){ try{ w9=await DB.getWorkOrder(State.fromWoId); }catch(e){} }
+        const patch=Object.assign({status:'converted', quote_id:saved.id},
+          State.fromBidId ? {} : {converted_to:'quote'},
+          {reviewed_by:(State.user&&State.user.email)||null, reviewed_at:new Date().toISOString()});
+        if(w9 && w9.kind==='project_request'){
+          /* the request follows the quote: started, scheduled, taken back off */
+          const cur=woStage(w9), log=(Array.isArray(w9.log)?w9.log:[]).slice(), n0=log.length;
+          const booked = status==='won' && !!saved.scheduled_date;
+          if(w9.status==='closed') delete patch.status;
+          if(booked && cur!=='scheduled'){ patch.stage='scheduled'; patch.last_note_by='blowers';
+            log.push(woLogEntry('scheduled','Scheduled for '+dfmt(saved.scheduled_date)+'.')); }
+          else if(!booked && cur==='scheduled'){ patch.stage = w9.decision==='approved' ? 'approved' : 'quoting';
+            log.push(woLogEntry('unscheduled','Taken off the schedule.')); }
+          else if(cur==='submitted' || cur==='bid_scheduled'){ patch.stage='quoting';
+            log.push(woLogEntry('quote','Quote started.')); }
+          if(log.length!==n0) patch.log=log;
+        }
+        const sv=await DB.saveWorkOrder(patch, State.fromWoId);
+        if(w9) State.fromWo = sv || Object.assign({}, w9, patch);
+        woReqCardRender(); updateWoBadge();
+      }catch(e){}
     }
     /* A quote started from a pre-book reservation links back to it; once
        it is held or scheduled the reservation is "quoted" and its dashed
@@ -14084,7 +14513,7 @@ function wire(){
     State.fromBidId=null; State.bidNotes=null; renderBidRef();
     State.qcalc=[]; try{ const bx=$('#qcalcbox'); if(bx) bx.classList.add('hide');
       qcalcRender(); }catch(e){}
-    State.fromPrebookId=null; State.fromWoId=null;
+    State.fromPrebookId=null; State.fromWoId=null; State.fromWo=null; try{ woReqCardRender(); }catch(e){}
     State.batchId=null; try{ renderBatchPanel(); }catch(e){}
     svReset();
     autoFill={drive:true,blow:true,prep:true}; renderHistory(); recalc();
@@ -14253,6 +14682,11 @@ function wire(){
     e.preventDefault();
     const err=$('#bverr');
     err.innerHTML='<div class="small muted"><span class="spin"></span> Scheduling…</div>';
+    if(BvCtx && BvCtx.wo){                   // opened from a project request
+      try{ const w9=BvCtx.wo; await woScheduleBid(w9); BvCtx=null; err.innerHTML=''; $('#bvdlg').close(); }
+      catch(e9){ err.innerHTML='<div class="note bad">'+esc(e9.message||'Not scheduled.')+'</div>'; }
+      return;
+    }
     try{
       if(!State.savedQuoteId){
         await saveQuote('draft');            // the bid hangs off a saved quote
