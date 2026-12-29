@@ -265,6 +265,24 @@ tr:last-child td{border-bottom:0}
 .tgev.resizing{z-index:50;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 body.crewmode .tgev{font-size:13px}
 body.bidmode .bid-convert{display:none}
+/* Project request form: one compact column of titled sections, not a
+   page-wide sheet (per Taylor 2026-12-29: "more visible and not dragged out
+   so big"). Short answers get short boxes. */
+#pr_card{max-width:860px;border:2px solid var(--accent);box-shadow:var(--shadow)}
+#pr_card .body{padding-top:6px}
+#pr_card .prsec{border:1px solid var(--line);border-radius:10px;padding:8px 12px 10px;margin-top:10px;background:var(--panel-2)}
+#pr_card .prsec h4{margin:0 0 2px;font-family:var(--disp);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+#pr_card .prsec .row{margin-top:6px;gap:10px;align-items:flex-end}
+#pr_card .prsec .row>div{flex:1;min-width:0}
+#pr_card .prsec .row>.pr-xs{flex:0 0 92px}
+#pr_card .prsec .row>.pr-s{flex:0 0 150px}
+#pr_card .prsec .row>.pr-m{flex:0 0 240px}
+#pr_card .prsec input,#pr_card .prsec select,#pr_card .prsec textarea{background:var(--panel)}
+#pr_card .prsec input[type=text],#pr_card .prsec input[type=number],#pr_card .prsec input[type=date],#pr_card .prsec select{padding-top:7px;padding-bottom:7px}
+#pr_card label.f{margin-bottom:2px}
+#pr_card .pr-checks{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:14px}
+#pr_card .pr-checks label{display:flex;gap:5px;align-items:center;white-space:nowrap}
+@media(max-width:640px){#pr_card .prsec .row>div{flex:1 1 100% !important}}
 body.womode #tabs button{display:none}
 body.womode #tabs button[data-view="wo"]{display:inline-block}
 body.womode .histbtns{display:none}
@@ -1029,118 +1047,133 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
       <div class="card hide" id="pr_card">
         <h3><span id="pr_formtitle">New project request</span></h3>
         <div class="body">
-          <div class="row">
-            <div><label class="f">Your department</label>
-              <input type="text" id="pr_dept" placeholder="Dept 34"></div>
-            <div style="flex:2"><label class="f">Job / customer name</label>
-              <input type="text" id="pr_job" autocomplete="off" placeholder="Who or what the job is for"></div>
-            <div><label class="f">Project number</label>
-              <input type="text" id="pr_projno" class="mono" placeholder="CM9448"></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">1. Delivery address <span class="small muted">type to search</span></label>
-              <div class="addrwrap" id="pr_addrwrap">
-                <input type="text" id="pr_address" autocomplete="off" placeholder="Start typing the street address">
-                <div class="results hide" id="pr_addrresults"></div>
-              </div></div>
-            <div><label class="f">City</label><input type="text" id="pr_city" placeholder="Eugene"></div>
-            <div><label class="f">ZIP</label><input type="text" id="pr_zip"></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">2. Material</label>
-              <select id="pr_product"><option value="">— choose a material —</option></select></div>
-            <div><label class="f">3. Volume (yards) <span class="small muted">blank = not known</span></label>
-              <input type="number" id="pr_yards" min="0" step="0.5" class="mono" placeholder="Not known"></div>
-            <div><label class="f">4. Install depth</label>
-              <select id="pr_depth">
-                <option value="0.5">0.5"</option><option value="0.75">0.75"</option>
-                <option value="1">1"</option><option value="1.5">1.5"</option>
-                <option value="2" selected>2" — standard</option><option value="2.5">2.5"</option>
-                <option value="3">3"</option><option value="4">4"</option>
-                <option value="fill">Fill up — no set depth</option>
-                <option value="">Not sure</option>
-              </select></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div><label class="f">5. Any material additives?</label>
-              <select id="pr_add"><option value="no">No</option><option value="yes">Yes</option></select></div>
-            <div style="flex:3" id="pr_addbox" class="hide">
-              <label class="f">Which ones?</label>
-              <div style="display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 0">
-                <label class="small"><input type="checkbox" id="pr_add_seed"> Seed</label>
-                <label class="small"><input type="checkbox" id="pr_add_micro"> Microblend</label>
-                <label class="small"><input type="checkbox" id="pr_add_sock"> Erosion sock</label>
-              </div>
-              <input type="text" id="pr_add_other" placeholder="Anything else added? (optional)">
+          <div class="prsec">
+            <h4>The job</h4>
+            <div class="row">
+              <div class="pr-s"><label class="f">Your department</label>
+                <input type="text" id="pr_dept" placeholder="Dept 34"></div>
+              <div style="flex:2"><label class="f">Job / customer name</label>
+                <input type="text" id="pr_job" autocomplete="off" placeholder="Who or what the job is for"></div>
+              <div class="pr-s"><label class="f">Project number</label>
+                <input type="text" id="pr_projno" class="mono" placeholder="CM9448"></div>
+            </div>
+            <div class="row">
+              <div style="flex:2"><label class="f">Delivery address <span class="small muted">type to search</span></label>
+                <div class="addrwrap" id="pr_addrwrap">
+                  <input type="text" id="pr_address" autocomplete="off" placeholder="Start typing the street address">
+                  <div class="results hide" id="pr_addrresults"></div>
+                </div></div>
+              <div class="pr-s"><label class="f">City</label><input type="text" id="pr_city" placeholder="Eugene"></div>
+              <div class="pr-xs"><label class="f">ZIP</label><input type="text" id="pr_zip"></div>
             </div>
           </div>
-          <div class="row hide" id="pr_seedbox" style="margin-top:8px">
-            <div><label class="f">Who provides the seed?</label>
-              <select id="pr_seed_by">
-                <option value="">— pick one —</option>
-                <option value="requester">We are providing the seed</option>
-                <option value="blowers">Blowers (02) provides the seed</option>
-              </select></div>
-            <div><label class="f">Seed blend</label>
-              <select id="pr_seed_mix">
-                <option value="">— pick one —</option>
-                <option value="full_sun">Full sun</option>
-                <option value="sun_shade">Sun and shade blend</option>
-              </select></div>
+
+          <div class="prsec">
+            <h4>Material</h4>
+            <div class="row">
+              <div style="flex:2"><label class="f">Material</label>
+                <select id="pr_product"><option value="">— choose a material —</option></select></div>
+              <div class="pr-s"><label class="f">Volume (yards)</label>
+                <input type="number" id="pr_yards" min="0" step="0.5" class="mono" placeholder="Not known"></div>
+              <div class="pr-s"><label class="f">Install depth</label>
+                <select id="pr_depth">
+                  <option value="0.5">0.5"</option><option value="0.75">0.75"</option>
+                  <option value="1">1"</option><option value="1.5">1.5"</option>
+                  <option value="2" selected>2" — standard</option><option value="2.5">2.5"</option>
+                  <option value="3">3"</option><option value="4">4"</option>
+                  <option value="fill">Fill up — no set depth</option>
+                  <option value="">Not sure</option>
+                </select></div>
+            </div>
+            <div class="row">
+              <div class="pr-s"><label class="f">Any additives?</label>
+                <select id="pr_add"><option value="no">No</option><option value="yes">Yes</option></select></div>
+              <div style="flex:3" id="pr_addbox" class="hide">
+                <label class="f">Which ones?</label>
+                <div class="pr-checks">
+                  <label><input type="checkbox" id="pr_add_seed"> Seed</label>
+                  <label><input type="checkbox" id="pr_add_micro"> Microblend</label>
+                  <label><input type="checkbox" id="pr_add_sock"> Erosion sock</label>
+                  <input type="text" id="pr_add_other" placeholder="Anything else? (optional)" style="flex:1;min-width:150px">
+                </div>
+              </div>
+            </div>
+            <div class="row hide" id="pr_seedbox">
+              <div><label class="f">Who provides the seed?</label>
+                <select id="pr_seed_by">
+                  <option value="">— pick one —</option>
+                  <option value="requester">We are providing the seed</option>
+                  <option value="blowers">Blowers (02) provides the seed</option>
+                </select></div>
+              <div><label class="f">Seed blend</label>
+                <select id="pr_seed_mix">
+                  <option value="">— pick one —</option>
+                  <option value="full_sun">Full sun</option>
+                  <option value="sun_shade">Sun and shade blend</option>
+                </select></div>
+            </div>
           </div>
 
-          <div style="margin-top:12px"><label class="f">6. What is the nature of the job?</label>
-            <textarea id="pr_nature" rows="3"
-              placeholder="Blowing bark around the building and parking lot…"></textarea></div>
-          <div class="row" style="margin-top:8px">
-            <div><label class="f">Square footage <span class="small muted">if you have it</span></label>
-              <input type="number" id="pr_sqft" min="0" step="1" class="mono" placeholder="2,950"></div>
-            <div style="flex:3"><label class="f">Site plans or photos</label>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:2px">
-                <button type="button" class="btn ghost sm" id="pr_photoadd">+ Add files</button>
-                <input type="file" id="pr_photo_in" accept="image/*,application/pdf" multiple class="hide">
-                <span class="small muted" id="pr_photomsg"></span>
-              </div>
-              <div id="pr_photos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div></div>
+          <div class="prsec">
+            <h4>Job details</h4>
+            <div><label class="f">What is the nature of the job?</label>
+              <textarea id="pr_nature" rows="2"
+                placeholder="Blowing bark around the building and parking lot…"></textarea></div>
+            <div class="row">
+              <div class="pr-s"><label class="f">Square footage</label>
+                <input type="number" id="pr_sqft" min="0" step="1" class="mono" placeholder="If you have it"></div>
+              <div style="flex:3"><label class="f">Site plans or photos</label>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  <button type="button" class="btn ghost sm" id="pr_photoadd">+ Add files</button>
+                  <input type="file" id="pr_photo_in" accept="image/*,application/pdf" multiple class="hide">
+                  <span class="small muted" id="pr_photomsg"></span>
+                </div>
+                <div id="pr_photos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div></div>
+            </div>
+            <div class="row">
+              <div class="pr-m"><label class="f">Detailed job / needs our edgers?</label>
+                <select id="pr_detailed"><option value="no">No</option><option value="yes">Yes</option></select></div>
+              <div style="flex:2" id="pr_detailedbox" class="hide"><label class="f">What makes it detailed?</label>
+                <input type="text" id="pr_detailed_note" placeholder="Tight beds, edging along the walkways…"></div>
+            </div>
+            <div class="row">
+              <div class="pr-m"><label class="f">Will someone be onsite?</label>
+                <select id="pr_onsite"><option value="no">No</option><option value="yes">Yes</option></select></div>
+              <div style="flex:2" id="pr_onsitebox" class="hide"><label class="f">Their contact information</label>
+                <input type="text" id="pr_onsite_contact" placeholder="Name and phone"></div>
+            </div>
+            <div class="row">
+              <div style="flex:1"><label class="f">Access for our equipment?</label>
+                <input type="text" id="pr_access" placeholder="Easy access, gate code, low wires…"></div>
+              <div style="flex:1"><label class="f">How far from the truck?</label>
+                <input type="text" id="pr_distance" placeholder="Longest run about 100 ft"></div>
+            </div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <div><label class="f">Detailed job needing extra time or our edgers?</label>
-              <select id="pr_detailed"><option value="no">No</option><option value="yes">Yes</option></select></div>
-            <div style="flex:2" id="pr_detailedbox" class="hide"><label class="f">What makes it detailed?</label>
-              <input type="text" id="pr_detailed_note" placeholder="Tight beds, edging along the walkways…"></div>
+
+          <div class="prsec">
+            <h4>Billing and timing</h4>
+            <div class="row">
+              <div class="pr-m"><label class="f">Who are we billing?</label>
+                <select id="pr_billing">
+                  <option value="department">Your department</option>
+                  <option value="customer">The customer directly</option>
+                </select></div>
+              <div class="pr-s" id="pr_billdeptbox"><label class="f">Department to bill</label>
+                <input type="text" id="pr_bill_dept" placeholder="34"></div>
+              <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
+                <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
+            </div>
+            <div class="row">
+              <div style="flex:2"><label class="f">When does it need to be completed?</label>
+                <input type="text" id="pr_when" placeholder="By the end of the month — any Friday works"></div>
+              <div class="pr-m"><label class="f">Needed by <span class="small muted">optional</span></label>
+                <input type="date" id="pr_date"></div>
+            </div>
+            <div><label class="f" style="margin-top:8px">Anything about the customer our team should know?</label>
+              <textarea id="pr_custinfo" rows="2"
+                placeholder="We have done work here for 15 years and have a great relationship."></textarea></div>
           </div>
-          <div class="row" style="margin-top:8px">
-            <div><label class="f">Will someone be onsite?</label>
-              <select id="pr_onsite"><option value="no">No</option><option value="yes">Yes</option></select></div>
-            <div style="flex:2" id="pr_onsitebox" class="hide"><label class="f">Their contact information</label>
-              <input type="text" id="pr_onsite_contact" placeholder="Name and phone"></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">Is there access for our equipment on the jobsite?</label>
-              <input type="text" id="pr_access" placeholder="Easy access, gate code, low wires…"></div>
-            <div><label class="f">How far from the truck will we place material?</label>
-              <input type="text" id="pr_distance" placeholder="Longest run about 100 ft"></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div><label class="f">Who are we billing?</label>
-              <select id="pr_billing">
-                <option value="department">Your department</option>
-                <option value="customer">The customer directly</option>
-              </select></div>
-            <div id="pr_billdeptbox"><label class="f">Department to bill</label>
-              <input type="text" id="pr_bill_dept" placeholder="34"></div>
-            <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
-              <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <div style="flex:2"><label class="f">When do you expect this job to be completed?</label>
-              <input type="text" id="pr_when" placeholder="By the end of the month — any Friday works"></div>
-            <div><label class="f">Needed by <span class="small muted">optional date</span></label>
-              <input type="date" id="pr_date"></div>
-          </div>
-          <div style="margin-top:10px"><label class="f">7. Any customer information that would help our team?</label>
-            <textarea id="pr_custinfo" rows="2"
-              placeholder="We have done work here for 15 years and have a great relationship."></textarea></div>
+
           <div class="saverow">
             <button class="btn" id="pr_save" style="background:var(--good)">Send request</button>
             <button class="btn ghost" id="pr_clear" type="button">Clear</button>
@@ -1769,7 +1802,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29f-request-form';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29g-request-form-compact';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
