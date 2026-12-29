@@ -450,8 +450,10 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
     <button data-view="quotes">Saved Quotes</button>
     <button data-view="wo">Work Orders<span class="tabdot hide" id="wodot"></span></button>
     <button data-view="cal">Calendar</button>
-    <button data-view="todo">To Do<span class="tabdot hide" id="tododot"></span></button>
-    <button data-view="prebook">Pre-book<span class="tabdot hide" id="pbdot"></span></button>
+    <!-- To Do and Pre-book are hidden from the menu (per Taylor 2026-12-29).
+         The pages and their data are untouched: remove "hide" to bring a tab back. -->
+    <button data-view="todo" class="hide">To Do<span class="tabdot hide" id="tododot"></span></button>
+    <button data-view="prebook" class="hide">Pre-book<span class="tabdot hide" id="pbdot"></span></button>
     <button data-view="multi">Open Multi-Jobs</button>
     <button data-view="reports">Reports</button>
     <button data-view="rates">Rate Card</button>
@@ -1829,7 +1831,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29k-queue-expand';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29l-hide-todo-prebook';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
