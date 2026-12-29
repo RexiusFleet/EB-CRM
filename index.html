@@ -809,6 +809,7 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             style="background:var(--good);color:#fff;flex:0 0 auto"
             title="Finish saving this bid, then start a fresh worksheet">+ New bid</button></h3>
         <div class="body">
+          <div id="bd_wolink" class="hide" style="margin-bottom:8px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--panel-2)"></div>
           <div class="row">
             <div style="flex:2"><label class="f">Customer</label>
               <div class="addrwrap" id="bd_custwrap">
@@ -1012,6 +1013,132 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             <button class="btn" id="wo_save" style="background:var(--good)">Send for review</button>
             <button class="btn ghost" id="wo_clear" type="button">Clear</button>
             <div id="wo_msg" style="flex:1 1 100%"></div>
+          </div>
+        </div>
+      </div>
+      <!-- ===================== PROJECT REQUEST (internal departments) =====
+           Per Taylor 2026-12-29: managers in other Rexius departments ask
+           Blowers for a job here. It lands in the same review queue as work
+           orders and converts to a bid and/or a quote, staying linked to
+           both. Request-only sign-ins: work_order_users.form =
+           'project_request' (sql/62). -->
+      <div class="card hide" id="pr_card">
+        <h3><span id="pr_formtitle">New project request</span></h3>
+        <div class="body">
+          <div class="row">
+            <div><label class="f">Your department</label>
+              <input type="text" id="pr_dept" placeholder="Dept 34"></div>
+            <div style="flex:2"><label class="f">Job / customer name</label>
+              <input type="text" id="pr_job" autocomplete="off" placeholder="Who or what the job is for"></div>
+            <div><label class="f">Project number</label>
+              <input type="text" id="pr_projno" class="mono" placeholder="CM9448"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">1. Delivery address</label>
+              <input type="text" id="pr_address" autocomplete="off" placeholder="1275 Bailey Hill Rd"></div>
+            <div><label class="f">City</label><input type="text" id="pr_city" placeholder="Eugene"></div>
+            <div><label class="f">ZIP</label><input type="text" id="pr_zip"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">2. Material <span class="small muted">type to search</span></label>
+              <input type="text" id="pr_product" list="pr_prodlist" autocomplete="off" placeholder="EconoBark">
+              <datalist id="pr_prodlist"></datalist></div>
+            <div><label class="f">3. Volume (yards) <span class="small muted">blank = not known</span></label>
+              <input type="number" id="pr_yards" min="0" step="0.5" class="mono" placeholder="Not known"></div>
+            <div><label class="f">4. Install depth</label>
+              <select id="pr_depth">
+                <option value="">Not sure</option>
+                <option value="0.5">0.5"</option><option value="0.75">0.75"</option>
+                <option value="1">1"</option><option value="1.5">1.5"</option>
+                <option value="2">2"</option><option value="2.5">2.5"</option>
+                <option value="3">3"</option><option value="4">4"</option>
+                <option value="fill">Fill up</option>
+              </select></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label class="f">5. Any material additives?</label>
+              <select id="pr_add"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div style="flex:3" id="pr_addbox" class="hide">
+              <label class="f">Which ones?</label>
+              <div style="display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 0">
+                <label class="small"><input type="checkbox" id="pr_add_seed"> Seed</label>
+                <label class="small"><input type="checkbox" id="pr_add_micro"> Microblend</label>
+                <label class="small"><input type="checkbox" id="pr_add_sock"> Erosion sock</label>
+              </div>
+              <input type="text" id="pr_add_other" placeholder="Anything else added? (optional)">
+            </div>
+          </div>
+          <div class="row hide" id="pr_seedbox" style="margin-top:8px">
+            <div><label class="f">Who provides the seed?</label>
+              <select id="pr_seed_by">
+                <option value="">— pick one —</option>
+                <option value="requester">We are providing the seed</option>
+                <option value="blowers">Blowers (02) provides the seed</option>
+              </select></div>
+            <div><label class="f">Seed blend</label>
+              <select id="pr_seed_mix">
+                <option value="">— pick one —</option>
+                <option value="full_sun">Full sun</option>
+                <option value="sun_shade">Sun and shade blend</option>
+              </select></div>
+          </div>
+
+          <div style="margin-top:12px"><label class="f">6. What is the nature of the job?</label>
+            <textarea id="pr_nature" rows="3"
+              placeholder="Blowing bark around the building and parking lot…"></textarea></div>
+          <div class="row" style="margin-top:8px">
+            <div><label class="f">Square footage <span class="small muted">if you have it</span></label>
+              <input type="number" id="pr_sqft" min="0" step="1" class="mono" placeholder="2,950"></div>
+            <div style="flex:3"><label class="f">Site plans or photos</label>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:2px">
+                <button type="button" class="btn ghost sm" id="pr_photoadd">+ Add files</button>
+                <input type="file" id="pr_photo_in" accept="image/*,application/pdf" multiple class="hide">
+                <span class="small muted" id="pr_photomsg"></span>
+              </div>
+              <div id="pr_photos" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label class="f">Detailed job needing extra time or our edgers?</label>
+              <select id="pr_detailed"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div style="flex:2" id="pr_detailedbox" class="hide"><label class="f">What makes it detailed?</label>
+              <input type="text" id="pr_detailed_note" placeholder="Tight beds, edging along the walkways…"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label class="f">Will someone be onsite?</label>
+              <select id="pr_onsite"><option value="no">No</option><option value="yes">Yes</option></select></div>
+            <div style="flex:2" id="pr_onsitebox" class="hide"><label class="f">Their contact information</label>
+              <input type="text" id="pr_onsite_contact" placeholder="Name and phone"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">Is there access for our equipment on the jobsite?</label>
+              <input type="text" id="pr_access" placeholder="Easy access, gate code, low wires…"></div>
+            <div><label class="f">How far from the truck will we place material?</label>
+              <input type="text" id="pr_distance" placeholder="Longest run about 100 ft"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div><label class="f">Who are we billing?</label>
+              <select id="pr_billing">
+                <option value="department">Your department</option>
+                <option value="customer">The customer directly</option>
+              </select></div>
+            <div id="pr_billdeptbox"><label class="f">Department to bill</label>
+              <input type="text" id="pr_bill_dept" placeholder="34"></div>
+            <div style="flex:2" id="pr_billcustbox" class="hide"><label class="f">Customer billing contact</label>
+              <input type="text" id="pr_bill_contact" placeholder="Name, phone, email, billing address"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div style="flex:2"><label class="f">When do you expect this job to be completed?</label>
+              <input type="text" id="pr_when" placeholder="By the end of the month — any Friday works"></div>
+            <div><label class="f">Needed by <span class="small muted">optional date</span></label>
+              <input type="date" id="pr_date"></div>
+          </div>
+          <div style="margin-top:10px"><label class="f">7. Any customer information that would help our team?</label>
+            <textarea id="pr_custinfo" rows="2"
+              placeholder="We have done work here for 15 years and have a great relationship."></textarea></div>
+          <div class="saverow">
+            <button class="btn" id="pr_save" style="background:var(--good)">Send request</button>
+            <button class="btn ghost" id="pr_clear" type="button">Clear</button>
+            <div id="pr_msg" style="flex:1 1 100%"></div>
           </div>
         </div>
       </div>
@@ -1621,7 +1748,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-10a-bid-subzones';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29a-project-requests';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2192,6 +2319,7 @@ const DemoDB = {
     return n; },
   _wos: [],
   async listWorkOrders(){ return this._wos.slice().reverse(); },
+  async getWorkOrder(id){ return this._wos.find(x=>String(x.id)===String(id)) || null; },
   async saveWorkOrder(w, id){
     if(id){ const ex=this._wos.find(x=>String(x.id)===String(id)); if(ex){ Object.assign(ex,w); return ex; } }
     const row=Object.assign({id:'wo'+Date.now()+Math.random().toString(36).slice(2,6),
@@ -2650,6 +2778,17 @@ const LiveDB = {
     return r && r[0];
   },
   async woProducts(){ return SB.rest('rpc/wo_products', {method:'POST', body:'{}'}); },
+  async getWorkOrder(id){
+    const r = await SB.rest('work_orders?select=*&id=eq.'+encodeURIComponent(id)+'&limit=1');
+    return (r && r[0]) || null;
+  },
+  /* sql/62: which form a work-order-only sign-in gets, and its department */
+  async woMyRole(){
+    if(!(State.user && State.user.id)) return null;
+    const r = await SB.rest('work_order_users?select=form,department&user_id=eq.'+
+      encodeURIComponent(State.user.id)+'&limit=1');
+    return (r && r[0]) || null;
+  },
   /* sql/61: one site's contact block (name, phone, email, address) */
   async woSiteContact(key){
     const r = await SB.rest('rpc/wo_site_contact', {method:'POST', body:JSON.stringify({p_site_key:key})});
@@ -9892,11 +10031,16 @@ const WO_TF = [['asap','ASAP'],['2weeks','Within 2 weeks'],['month','Within a mo
                ['1to3','1 to 3 months'],['flexible','Flexible — no rush']];
 const woTfLabel = k => { const f=WO_TF.find(x=>x[0]===k); return f ? f[1] : (k||'not said'); };
 const woTfRank  = k => { const i=WO_TF.findIndex(x=>x[0]===k); return i<0 ? 9 : i; };
-const WoSt = { editId:null };
+const WoSt = { editId:null, editKind:null, form:'work_order', dept:'', seen:null };
 function enterWoMode(){
   WoPortal = true;
   document.body.classList.add('womode');
   { const bt=$('#boot'); if(bt){ bt.classList.add('hide'); bt.innerHTML=''; } }
+  WoSt.form='work_order'; WoSt.dept='';
+  if(DB.woMyRole) DB.woMyRole().then(r=>{
+    if(!WoPortal || !r) return;
+    WoSt.form=r.form||'work_order'; WoSt.dept=r.department||''; woRoleApply();
+  }).catch(()=>{});
   /* The quote form's site list is locked for this sign-in; the intake
      lookup gets names and addresses only (rpc wo_site_index). */
   if(DB.woSiteIndex && !(State.index && State.index.length)) DB.woSiteIndex().then(rows=>{
@@ -9908,6 +10052,7 @@ function exitWoMode(){
   if(!WoPortal) return;
   WoPortal = false;
   document.body.classList.remove('womode');
+  WoSt.form='work_order'; WoSt.dept=''; woRoleApply();
 }
 async function fillWoProducts(){
   const sel=$('#wo_product'); if(!sel || sel.options.length>1 || sel._filling) return;
@@ -9918,6 +10063,8 @@ async function fillWoProducts(){
       try{ names=((await DB.woProducts())||[]).map(r=>(r&&r.product)||r).filter(Boolean); }catch(e){}
     }
     names.forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; sel.appendChild(o); });
+    { const dl=$('#pr_prodlist'); if(dl && !dl.children.length) names.forEach(n=>{
+        const o=document.createElement('option'); o.value=n; dl.appendChild(o); }); }
     if(sel._want){ sel.value=sel._want; sel._want=null; }
   }finally{ sel._filling=false; }
 }
@@ -9994,9 +10141,13 @@ function woProdWire(){
   }, 200); });
 }
 function woFormShow(){
-  const fc=$('#wo_save') && $('#wo_save').closest('.card'); if(!fc) return;
-  fc.classList.toggle('hide', !WoPortal && !WoSt.editId);
+  const fc=$('#wo_save') && $('#wo_save').closest('.card'), pc=$('#pr_card'); if(!fc) return;
+  /* which form is up: the one being edited, else the sign-in's own form */
+  const which = WoSt.editId ? (WoSt.editKind||'work_order') : (WoPortal ? (WoSt.form||'work_order') : null);
+  fc.classList.toggle('hide', which!=='work_order');
+  if(pc) pc.classList.toggle('hide', which!=='project_request');
   $('#wo_clear').textContent = WoPortal ? 'Clear' : 'Cancel';
+  if($('#pr_clear')) $('#pr_clear').textContent = WoPortal ? 'Clear' : 'Cancel';
 }
 function woMsg(t,bad){ const b=$('#wo_msg'); if(!b) return;
   b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
@@ -10017,7 +10168,7 @@ function woPayload(){
   };
 }
 function woReset(){
-  WoSt.editId=null;
+  WoSt.editId=null; WoSt.editKind=null;
   ['wo_customer','wo_phone','wo_email','wo_address','wo_city','wo_zip','wo_yards','wo_date','wo_notes']
     .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
   $('#wo_product').value=''; woProdSync(); $('#wo_timeframe').value='';
@@ -10026,7 +10177,8 @@ function woReset(){
   woFormShow();
 }
 function woEdit(w){
-  WoSt.editId=w.id;
+  if(w.kind==='project_request'){ prEdit(w); return; }
+  WoSt.editId=w.id; WoSt.editKind='work_order';
   $('#wo_customer').value=w.customer_name||''; $('#wo_phone').value=fmtPhoneTyped(w.phone||'');
   $('#wo_email').value=w.email||''; $('#wo_address').value=w.address_raw||'';
   $('#wo_city').value=w.city||''; $('#wo_zip').value=w.zip||'';
@@ -10115,6 +10267,7 @@ function woWho(w){
 }
 /* What rides onto the bid / quote: the facts a rep needs, then the notes. */
 function woSummary(w){
+  if(w.kind==='project_request') return prText(w);
   const lines=['Work order taken by '+woWho(w)+' on '+dfmt(String(w.created_at||'').slice(0,10))+'.',
     'Wants it: '+woTfLabel(w.timeframe)+(w.wanted_date?' (date given: '+dfmt(w.wanted_date)+')':''),
     'Volume: '+(w.yards!=null ? w.yards+' yd (customer’s figure)' : 'not known'),
@@ -10131,6 +10284,7 @@ async function woConvertBid(w){
     address_raw:w.address_raw||null, city:w.city||null, zip:w.zip||null,
     product:w.product||null, notes:woSummary(w),
     created_by:(State.user&&State.user.email)||null, work_order_id:w.id };
+  if(w.kind==='project_request') Object.assign(payload, prBidExtras(w));
   let b=null;
   try{ b=await DB.saveBid(payload); }
   catch(e){ toast(/work_order_id/i.test(e.message||'') ? 'Run sql/60 in Supabase first.' : e.message, true); return; }
@@ -10138,7 +10292,9 @@ async function woConvertBid(w){
   try{ await DB.saveWorkOrder(woStamp({status:'converted', converted_to:'bid', bid_id:b.id}), w.id); }catch(e){}
   updateWoBadge();
   openBid(b);
-  toast('Bid started from the work order — the customer’s details and notes are on the worksheet.', false);
+  toast(w.kind==='project_request'
+    ? 'Bid started from the project request — its answers are in the bid notes, with the square footage and files.'
+    : 'Bid started from the work order — the customer’s details and notes are on the worksheet.', false);
 }
 async function woConvertQuote(w){
   $('#newquote').click(); show('quote');
@@ -10154,7 +10310,15 @@ async function woConvertQuote(w){
   const sn=$('#q_sitenotes');
   if(sn){ sn.value=woSummary(w); try{ snGrow(); }catch(e){} }
   State.fromWoId=w.id;
+  if(w.kind==='project_request') prQuoteExtras(w);
   try{ recalc(); }catch(e){}
+  try{ renderBidPanel(); }catch(e){}
+  if(w.kind==='project_request'){
+    msg('Project request loaded'+(w.department?' from '+w.department:'')+
+      (w.yards!=null?'':' — the volume is NOT known, the 15 yd shown is only the default')+
+      '. Its answers are in Site notes (trim what the crew does not need). It is marked handled when this quote is saved.', false);
+    return;
+  }
   msg('Work order loaded — '+woTfLabel(w.timeframe)+
     (w.yards!=null?'':'; the volume is NOT known, the 15 yd shown is only the default')+
     '. It is marked handled when this quote is saved.', false);
@@ -10199,6 +10363,8 @@ function woCard(w, review){
     '</div>'+
     (w.notes?'<div class="wonotes small">'+esc(w.notes)+'</div>':'');
   const act=el('div','woact');
+  c.appendChild(act);
+  if(w.kind==='project_request') prDecorate(c, w, status);
   const mk=(label,style,fn)=>{ const b=el('button','btn ghost sm'); b.type='button'; b.textContent=label;
     if(style) b.style.cssText=style;
     b.onclick=async()=>{ b.disabled=true; try{ await fn(); }finally{ b.disabled=false; } };
@@ -10211,28 +10377,33 @@ function woCard(w, review){
     }
     if(me || review) mk('Edit','',async()=>woEdit(w));
   }else if(review){
+    /* both links when it went request -> bid -> quote */
+    if(w.bid_id) mk('Open bid','',async()=>{
+      let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
+      if(b) openBid(b); else toast('That bid was not found.', true); });
     if(w.quote_id) mk('Open quote','color:var(--good);border-color:var(--good)',async()=>{
       let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
       if(r) openQuote(r); else toast('That quote was not found.', true); });
-    else if(w.bid_id) mk('Open bid','',async()=>{
-      let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
-      if(b) openBid(b); else toast('That bid was not found.', true); });
     if(w.status==='closed') mk('Reopen','',()=>woReopen(w));
   }
-  if(act.children.length) c.appendChild(act);
+  if(w.kind==='project_request') mk('View full request','',async()=>woViewModal(w));
+  if(!act.children.length) act.remove();
   return c;
 }
 async function renderWo(){
   const box=$('#wo_list'); if(!box) return;
   fillWoProducts();
   const review=!WoPortal;
-  $('#wo_listtitle').textContent = review ? 'Work orders to review' : 'My work orders';
+  const prUser = WoPortal && WoSt.form==='project_request';
+  $('#wo_listtitle').textContent = review ? 'Work orders and project requests to review'
+    : prUser ? 'My project requests' : 'My work orders';
   /* A reviewer comes here for the queue and gets ONLY the queue (per
      Taylor 2026-12-04: Ian "needs to see the open work orders but doesn't
      need to see the form"); the form appears for them just while a work
      order is being edited. An intake rep always has the form, on top. */
-  { const lc=box.closest('.card'), fc=$('#wo_save').closest('.card'), g=lc&&lc.parentNode;
-    if(g && fc && g.firstElementChild!==(review?lc:fc)) g.insertBefore(review?lc:fc, g.firstElementChild); }
+  { const lc=box.closest('.card'), g=lc&&lc.parentNode;
+    if(g && review && g.firstElementChild!==lc) g.insertBefore(lc, g.firstElementChild);
+    if(g && !review && g.lastElementChild!==lc) g.appendChild(lc); }
   woFormShow();
   let rows=[];
   try{ rows=(await DB.listWorkOrders())||[]; }
@@ -10253,7 +10424,7 @@ async function renderWo(){
       ' <span class="tag">'+n+'</span></span>'; return h; };
   box.appendChild(head('Waiting for review', open.length));
   if(!open.length) box.appendChild(el('div','empty small', review
-    ? 'Nothing waiting — new work orders land here.' : 'Nothing waiting. Fill in the form to send one.'));
+    ? 'Nothing waiting — new work orders and project requests land here.' : 'Nothing waiting. Fill in the form to send one.'));
   open.forEach(w=>box.appendChild(woCard(w, review)));
   if(done.length){
     const h2=head('Handled — most recent', done.length); h2.style.paddingTop='14px';
@@ -10266,12 +10437,373 @@ async function updateWoBadge(){
   const dot=$('#wodot'); if(!dot) return;
   let n=0;
   if(!WoPortal && DB.listWorkOrders && (DB.mode==='demo' || State.user)){
-    try{ n=((await DB.listWorkOrders())||[]).filter(w=>w.status==='new').length; }catch(e){ n=0; }
+    try{
+      const open=((await DB.listWorkOrders())||[]).filter(w=>w.status==='new');
+      n=open.length;
+      /* a pop-up for ones that arrived since the last look (not on first load) */
+      const fresh = WoSt.seen ? open.filter(w=>!WoSt.seen.has(String(w.id))) : [];
+      WoSt.seen = new Set(open.map(w=>String(w.id)));
+      if(fresh.length){
+        const w0=fresh[0];
+        toast('📥 New '+(w0.kind==='project_request'
+            ? 'project request'+(w0.department?' from '+w0.department:'') : 'work order')+
+          (w0.customer_name?': '+w0.customer_name:'')+
+          (fresh.length>1?' (+'+(fresh.length-1)+' more)':'')+' — see the Work Orders tab.', false);
+        if(!$('#view-wo').classList.contains('hide') && !WoSt.editId) renderWo();
+      }
+    }catch(e){ n=0; }
   }
   dot.textContent=n||''; dot.classList.toggle('hide', !n);
 }
+/* ============================ project requests ============================
+   Internal department requests (sql/62, per Taylor 2026-12-29). A request
+   is a work_orders row with kind='project_request': the columns hold what a
+   bid/quote needs (name, address, product, yards, depth_in, wanted_date,
+   notes = nature of the job), `request` holds the rest of the answers and
+   `photos` the site plans. It shares the review queue, the red count and
+   the Convert buttons with work orders, and the links run both ways:
+   work_orders.bid_id / quote_id, bids.work_order_id, quotes.work_order_id. */
+const PrSt = { photos:[] };
+const prYes = v => v==='yes' || v===true;
+function prMsg(t,bad){ const b=$('#pr_msg'); if(!b) return;
+  b.innerHTML = t ? '<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>' : ''; }
+function prToggle(){
+  const add=prYes($('#pr_add').value);
+  $('#pr_addbox').classList.toggle('hide', !add);
+  $('#pr_seedbox').classList.toggle('hide', !(add && $('#pr_add_seed').checked));
+  $('#pr_detailedbox').classList.toggle('hide', !prYes($('#pr_detailed').value));
+  $('#pr_onsitebox').classList.toggle('hide', !prYes($('#pr_onsite').value));
+  const cust=$('#pr_billing').value==='customer';
+  $('#pr_billdeptbox').classList.toggle('hide', cust);
+  $('#pr_billcustbox').classList.toggle('hide', !cust);
+}
+function prDepthLabel(d){
+  return (d==null||d==='') ? 'Not sure' : (Number(d)===0 ? 'Fill up' : d+'″');
+}
+function prPayload(){
+  const v=id=>$('#'+id).value.trim();
+  const y=parseFloat($('#pr_yards').value), sf=parseFloat($('#pr_sqft').value);
+  const dv=$('#pr_depth').value, add=prYes($('#pr_add').value);
+  const seed=add && $('#pr_add_seed').checked;
+  return {
+    kind:'project_request',
+    department: v('pr_dept')||null, project_no: v('pr_projno')||null,
+    customer_name: v('pr_job')||null,
+    address_raw: v('pr_address')||null, city: v('pr_city')||null, zip: v('pr_zip')||null,
+    product: v('pr_product')||null,
+    yards: (y>0 ? y : null),
+    depth_in: dv==='' ? null : (dv==='fill' ? 0 : parseFloat(dv)),
+    wanted_date: $('#pr_date').value||null,
+    notes: v('pr_nature')||null,
+    photos: PrSt.photos.length ? PrSt.photos.map(p=>({path:p.path, name:p.name, size:p.size, at:p.at, mime:p.mime||null})) : null,
+    request: {
+      sqft: (sf>0 ? Math.round(sf) : null),
+      additives: { any:add, seed:seed, microblend:add && $('#pr_add_micro').checked,
+        erosion_sock:add && $('#pr_add_sock').checked, other:add ? (v('pr_add_other')||null) : null,
+        seed_by: seed ? ($('#pr_seed_by').value||null) : null,
+        seed_mix: seed ? ($('#pr_seed_mix').value||null) : null },
+      detailed: prYes($('#pr_detailed').value),
+      detailed_note: prYes($('#pr_detailed').value) ? (v('pr_detailed_note')||null) : null,
+      onsite: prYes($('#pr_onsite').value),
+      onsite_contact: prYes($('#pr_onsite').value) ? (v('pr_onsite_contact')||null) : null,
+      access: v('pr_access')||null, distance: v('pr_distance')||null,
+      billing: $('#pr_billing').value,
+      bill_dept: $('#pr_billing').value==='department' ? (v('pr_bill_dept')||null) : null,
+      bill_contact: $('#pr_billing').value==='customer' ? (v('pr_bill_contact')||null) : null,
+      when: v('pr_when')||null, customer_info: v('pr_custinfo')||null
+    }
+  };
+}
+function prReset(){
+  WoSt.editId=null; WoSt.editKind=null;
+  ['pr_job','pr_projno','pr_address','pr_city','pr_zip','pr_product','pr_yards','pr_add_other',
+   'pr_nature','pr_sqft','pr_detailed_note','pr_onsite_contact','pr_access','pr_distance',
+   'pr_bill_dept','pr_bill_contact','pr_when','pr_date','pr_custinfo']
+    .forEach(i=>{ const e9=$('#'+i); if(e9) e9.value=''; });
+  $('#pr_dept').value=WoSt.dept||'';
+  $('#pr_depth').value=''; $('#pr_add').value='no'; $('#pr_detailed').value='no';
+  $('#pr_onsite').value='no'; $('#pr_billing').value='department';
+  $('#pr_seed_by').value=''; $('#pr_seed_mix').value='';
+  ['pr_add_seed','pr_add_micro','pr_add_sock'].forEach(i=>{ $('#'+i).checked=false; });
+  PrSt.photos=[]; prPhotosDraw($('#pr_photos'), PrSt.photos, true);
+  $('#pr_photomsg').textContent='';
+  $('#pr_formtitle').textContent='New project request';
+  $('#pr_save').textContent='Send request';
+  prToggle(); woFormShow();
+}
+function prEdit(w){
+  const q=w.request||{}, a=q.additives||{};
+  WoSt.editId=w.id; WoSt.editKind='project_request';
+  const set=(id,val)=>{ $('#'+id).value=(val==null?'':val); };
+  set('pr_dept',w.department); set('pr_job',w.customer_name); set('pr_projno',w.project_no);
+  set('pr_address',w.address_raw); set('pr_city',w.city); set('pr_zip',w.zip);
+  set('pr_product',w.product); set('pr_yards',w.yards);
+  set('pr_depth', w.depth_in==null ? '' : (Number(w.depth_in)===0 ? 'fill' : String(Number(w.depth_in))));
+  set('pr_add', a.any?'yes':'no');
+  $('#pr_add_seed').checked=!!a.seed; $('#pr_add_micro').checked=!!a.microblend;
+  $('#pr_add_sock').checked=!!a.erosion_sock; set('pr_add_other',a.other);
+  set('pr_seed_by',a.seed_by); set('pr_seed_mix',a.seed_mix);
+  set('pr_nature',w.notes); set('pr_sqft',q.sqft);
+  set('pr_detailed', q.detailed?'yes':'no'); set('pr_detailed_note',q.detailed_note);
+  set('pr_onsite', q.onsite?'yes':'no'); set('pr_onsite_contact',q.onsite_contact);
+  set('pr_access',q.access); set('pr_distance',q.distance);
+  set('pr_billing', q.billing==='customer'?'customer':'department');
+  set('pr_bill_dept',q.bill_dept); set('pr_bill_contact',q.bill_contact);
+  set('pr_when',q.when); set('pr_date',w.wanted_date); set('pr_custinfo',q.customer_info);
+  PrSt.photos=Array.isArray(w.photos) ? w.photos.map(p=>Object.assign({},p)) : [];
+  prPhotosDraw($('#pr_photos'), PrSt.photos, true);
+  $('#pr_formtitle').textContent='Editing a project request';
+  $('#pr_save').textContent='Save changes';
+  prToggle(); woFormShow(); prMsg('');
+  try{ $('#pr_job').scrollIntoView({block:'center'}); }catch(e){}
+}
+async function prSave(){
+  const pl=prPayload(), q=pl.request;
+  const need=(ok,t)=>{ if(!ok){ prMsg(t, true); } return ok; };
+  if(!need(pl.department, 'Add your department.')) return;
+  if(!need(pl.customer_name, 'Add the job or customer name.')) return;
+  if(!need(pl.address_raw, 'Add the delivery address.')) return;
+  if(!need(pl.product, 'Add the material.')) return;
+  if(!need(pl.notes, 'Describe the nature of the job.')) return;
+  if(!need(!q.additives.seed || (q.additives.seed_by && q.additives.seed_mix),
+     'For seed, pick who provides it and which blend.')) return;
+  if(!need(!q.onsite || q.onsite_contact, 'Add the onsite person’s contact information.')) return;
+  if(!need(q.billing!=='department' || q.bill_dept, 'Add the department to bill.')) return;
+  if(!need(q.billing!=='customer' || q.bill_contact, 'Add the customer’s billing contact.')) return;
+  if(!need(q.when || pl.wanted_date, 'Say when the job needs to be completed.')) return;
+  const btn=$('#pr_save'); btn.disabled=true;
+  try{
+    const id=WoSt.editId;
+    if(!id){
+      if(State.user&&State.user.id) pl.created_by=State.user.id;
+      pl.created_by_email=(State.user&&State.user.email)||null;
+    }
+    const saved=await DB.saveWorkOrder(pl, id);
+    if(DB.mode!=='demo' && !saved) throw new Error(id
+      ? 'Could not save — it may already have been picked up for review.'
+      : 'Nothing came back from the database.');
+    prReset();
+    prMsg(id ? 'Project request updated.' : 'Sent — Blowers will review it.', false);
+    if(!WoPortal) toast('Project request updated.', false);
+    renderWo(); updateWoBadge();
+  }catch(e){
+    prMsg('⚠ Not saved: '+(/kind|request|photos|depth_in|project_no|department/.test(e.message||'') && /column/i.test(e.message||'')
+      ? 'the database is missing the project request columns — run sql/62 in Supabase.' : (e.message||'save failed')), true);
+  }finally{ btn.disabled=false; }
+}
+/* thumbnails for site plans / photos; a PDF or other file opens in a new tab */
+function prPhotosDraw(box, photos, editable){
+  if(!box) return;
+  box.innerHTML='';
+  (photos||[]).forEach((p,i)=>{
+    const t=el('div'); t.style.cssText='position:relative;width:76px;height:76px;border-radius:8px;'+
+      'overflow:hidden;cursor:pointer;background:var(--panel-2);border:1px solid var(--line)';
+    t.title=p.name||'file';
+    t.innerHTML='<img alt="" style="width:100%;height:100%;object-fit:cover;display:none">'+
+      '<span class="small muted" style="position:absolute;inset:0;display:flex;align-items:center;'+
+      'justify-content:center;padding:4px;text-align:center;overflow:hidden;word-break:break-word">'+
+      esc((p.name||'file').slice(0,22))+'</span>';
+    const isImg=!(p.mime && !/^image\//.test(p.mime)) && !/\.pdf$/i.test(p.name||'');
+    svThumbUrl(p).then(u=>{ if(!u) return; t._u=u;
+      if(isImg){ const im=t.querySelector('img'); im.src=u; im.style.display='block';
+        t.querySelector('span').style.display='none'; } });
+    t.onclick=async()=>{ const u=t._u || await svThumbUrl(p); if(!u) return;
+      if(isImg) photoLightbox(u, p.name); else window.open(u, '_blank', 'noopener'); };
+    if(editable){
+      const x=el('button'); x.type='button'; x.textContent='✕'; x.title='Remove';
+      x.style.cssText='position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:99px;'+
+        'border:0;background:rgba(0,0,0,.6);color:#fff;font-size:11px;cursor:pointer;line-height:1';
+      x.onclick=e=>{ e.stopPropagation(); photos.splice(i,1); prPhotosDraw(box, photos, true); };
+      t.appendChild(x);
+    }
+    box.appendChild(t);
+  });
+}
+/* every answer, in the order of the form: [question, answer] */
+function prLines(w){
+  const q=w.request||{}, a=q.additives||{}, yn=b=>b?'Yes':'No', L=[];
+  const addr=[w.address_raw, w.city, w.zip].filter(Boolean).join(', ');
+  L.push(['Requesting department', w.department||'—']);
+  if(w.project_no) L.push(['Project number', w.project_no]);
+  L.push(['Delivery address', addr||'—']);
+  L.push(['Material', w.product||'Not specified']);
+  L.push(['Volume', w.yards!=null ? w.yards+' yd' : 'Not known']);
+  L.push(['Install depth', prDepthLabel(w.depth_in)]);
+  const adds=[a.seed&&'Seed', a.microblend&&'Microblend', a.erosion_sock&&'Erosion sock', a.other].filter(Boolean);
+  L.push(['Material additives', a.any ? (adds.join(', ')||'Yes') : 'No']);
+  if(a.seed){
+    L.push(['Seed provided by', a.seed_by==='blowers' ? 'Blowers (02)' : a.seed_by==='requester' ? 'The requesting department' : '—']);
+    L.push(['Seed blend', a.seed_mix==='full_sun' ? 'Full sun' : a.seed_mix==='sun_shade' ? 'Sun and shade blend' : '—']);
+  }
+  L.push(['Nature of the job', w.notes||'—']);
+  L.push(['Square footage', q.sqft ? Number(q.sqft).toLocaleString()+' sf' : 'Not given']);
+  L.push(['Site plans / photos', (w.photos||[]).length ? (w.photos||[]).length+' attached' : 'None']);
+  L.push(['Detailed job (extra time or edgers)', yn(q.detailed)+(q.detailed_note?' — '+q.detailed_note:'')]);
+  L.push(['Someone onsite', yn(q.onsite)+(q.onsite_contact?' — '+q.onsite_contact:'')]);
+  L.push(['Equipment access', q.access||'—']);
+  L.push(['Distance from the truck', q.distance||'—']);
+  L.push(['Billing', q.billing==='customer'
+    ? 'The customer directly'+(q.bill_contact?' — '+q.bill_contact:'')
+    : 'Department'+(q.bill_dept?' '+q.bill_dept:'')]);
+  L.push(['Expected completion', [q.when, w.wanted_date?'needed by '+dfmt(w.wanted_date):''].filter(Boolean).join(' · ')||'—']);
+  if(q.customer_info) L.push(['Customer information', q.customer_info]);
+  return L;
+}
+function prText(w){
+  return 'Project request from '+(w.department||'another department')+' ('+woWho(w)+', '+
+    dfmt(String(w.created_at||'').slice(0,10))+')\n'+
+    prLines(w).slice(1).map(x=>x[0]+': '+x[1]).join('\n');
+}
+/* the queue card for a request: the headline facts, then everything else */
+function prDecorate(c, w, status){
+  const q=w.request||{};
+  const head=c.querySelector('.wohead > div');
+  if(head) head.insertAdjacentHTML('beforeend',
+    ' <span class="tag" style="border-color:var(--accent);color:var(--accent)">Department request</span>'+
+    (w.department?' <span class="small muted">'+esc(w.department)+'</span>':'')+
+    (w.project_no?' <span class="small mono muted">#'+esc(w.project_no)+'</span>':''));
+  const f=c.querySelector('.wofacts');
+  if(f) f.innerHTML=
+    '<span><span class="muted">Material:</span> '+esc(w.product||'Not specified')+'</span>'+
+    '<span><span class="muted">Volume:</span> '+(w.yards!=null?esc(String(w.yards))+' yd':'Not known')+'</span>'+
+    '<span><span class="muted">Depth:</span> '+esc(prDepthLabel(w.depth_in))+'</span>'+
+    (q.sqft?'<span><span class="muted">Area:</span> '+Number(q.sqft).toLocaleString()+' sf</span>':'')+
+    '<span><span class="muted">Needed:</span> '+esc([q.when, w.wanted_date?dfmt(w.wanted_date):''].filter(Boolean).join(' · ')||'not said')+'</span>'+
+    '<span>'+status+'</span>';
+  const d=document.createElement('details'); d.style.marginTop='8px';
+  d.innerHTML='<summary class="small" style="cursor:pointer;color:var(--accent)">Full request</summary>'+
+    '<div style="margin-top:6px">'+prLines(w).map(x=>
+      '<div class="kv" style="padding:3px 0;align-items:flex-start"><span class="k small" style="flex:0 0 42%">'+
+      esc(x[0])+'</span><span class="v small" style="text-align:right;white-space:pre-wrap">'+esc(x[1])+'</span></div>').join('')+
+    '</div><div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>';
+  d.addEventListener('toggle', ()=>{ if(d.open && !d._drawn){ d._drawn=true;
+    prPhotosDraw(d.querySelector('.prph'), w.photos||[], false); } });
+  const act=c.querySelector('.woact');
+  if(act) c.insertBefore(d, act); else c.appendChild(d);
+}
+/* what a request adds when it becomes a bid */
+function prBidExtras(w){
+  const q=w.request||{}, out={};
+  const fill = w.depth_in!=null && Number(w.depth_in)===0;
+  const depth = (w.depth_in!=null && !fill) ? Number(w.depth_in) : null;
+  if(w.depth_in!=null) out.depth_in = fill ? 0 : depth;
+  if(q.sqft>0){
+    const d=depth||2;
+    out.measurements={ areas:[{label:'From the request', l:null, w:null, sf:Math.round(q.sqft)}],
+      sqft:Math.round(q.sqft), depth_in: fill ? 0 : d,
+      suggested_yards: fill ? 0 : Math.ceil(q.sqft*(d/12)/27*2)/2 };
+  }
+  if((w.photos||[]).length) out.photos=w.photos.map(p=>Object.assign({},p));
+  return out;
+}
+/* ...and when it becomes a quote */
+function prQuoteExtras(w){
+  const q=w.request||{};
+  if(w.depth_in!=null){
+    const dv = Number(w.depth_in)===0 ? 'fill' : String(Number(w.depth_in));
+    if([...$('#q_depth').options].some(o=>o.value===dv)) $('#q_depth').value=dv;
+  }
+  if(q.sqft>0) SiteVisit.meas=[{label:'From the request', l:'', w:'', sf:Math.round(q.sqft)}];
+  if((w.photos||[]).length) poolAdd(w.photos.map(p=>Object.assign({},p)));
+}
+/* One window for the whole request, from the queue, a bid or a quote. A
+   reviewer also gets the linked bid and quote from here. */
+function woViewModal(w){
+  const old=$('#woview'); if(old) old.remove();
+  const review=!WoPortal, isReq=w.kind==='project_request';
+  const wrap=document.createElement('div'); wrap.id='woview';
+  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:150;display:flex;'+
+    'align-items:center;justify-content:center;padding:16px';
+  const lines = isReq ? prLines(w) : [
+    ['Customer', w.customer_name||'—'],
+    ['Contact', [w.phone?fmtPhoneTyped(w.phone):'', w.email||''].filter(Boolean).join(' · ')||'—'],
+    ['Address', [w.address_raw, w.city, w.zip].filter(Boolean).join(', ')||'—'],
+    ['Product', w.product||'Not specified'], ['Volume', w.yards!=null?w.yards+' yd':'Not known'],
+    ['How soon', woTfLabel(w.timeframe)+(w.wanted_date?' · '+dfmt(w.wanted_date):'')],
+    ['Notes', w.notes||'—']];
+  const st = w.status==='new' ? 'Waiting for review'
+    : w.status==='closed' ? 'Closed'+(w.close_reason?' — '+w.close_reason:'')
+    : [w.bid_id&&'Bid started', w.quote_id&&'Quote made'].filter(Boolean).join(' · ')||'Handled';
+  wrap.innerHTML='<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;'+
+    'max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:16px">'+
+    '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">'+
+      '<div><b style="font-size:18px">'+esc(w.customer_name||'(no name)')+'</b>'+
+      '<div class="small muted">'+(isReq?'Project request':'Work order')+' · '+esc(woWho(w))+' · '+
+        esc(dfmt(String(w.created_at||'').slice(0,10)))+' · '+esc(st)+'</div></div>'+
+      '<button type="button" class="btn ghost sm" id="wov_x">✕</button></div>'+
+    '<div style="margin-top:10px">'+lines.map(x=>
+      '<div class="kv" style="padding:4px 0;align-items:flex-start"><span class="k small" style="flex:0 0 40%">'+
+      esc(x[0])+'</span><span class="v small" style="text-align:right;white-space:pre-wrap">'+esc(x[1])+'</span></div>').join('')+
+    '</div><div id="wov_ph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px"></div>'+
+    '<div id="wov_act" class="woact"></div></div>';
+  document.body.appendChild(wrap);
+  const close=()=>wrap.remove();
+  wrap.addEventListener('click', e=>{ if(e.target===wrap) close(); });
+  wrap.querySelector('#wov_x').onclick=close;
+  prPhotosDraw(wrap.querySelector('#wov_ph'), w.photos||[], false);
+  if(review){
+    const act=wrap.querySelector('#wov_act');
+    const mk=(label,fn)=>{ const b=el('button','btn ghost sm'); b.type='button'; b.textContent=label;
+      b.onclick=async()=>{ close(); await fn(); }; act.appendChild(b); };
+    if(w.bid_id) mk('Open the bid', async()=>{ let b=null; try{ b=await DB.getBid(w.bid_id); }catch(e){}
+      if(b) openBid(b); else toast('That bid was not found.', true); });
+    if(w.quote_id) mk('Open the quote', async()=>{ let r=null; try{ r=await DB.getQuote(w.quote_id); }catch(e){}
+      if(r) openQuote(r); else toast('That quote was not found.', true); });
+  }
+}
+async function woViewById(id){
+  let w=null; try{ w=await DB.getWorkOrder(id); }catch(e){}
+  if(w) woViewModal(w); else toast('That request was not found.', true);
+}
+/* "Started from a project request — View" on the bid worksheet */
+function woLinkRender(){
+  const box=$('#bd_wolink'); if(!box) return;
+  const id=BidSt.woId||null;
+  box.classList.toggle('hide', !id);
+  box.innerHTML='';
+  if(!id) return;
+  box.innerHTML='<span class="small">📋 This bid started from a request.</span> ';
+  const b=el('button','btn ghost sm'); b.type='button'; b.textContent='View request';
+  b.style.cssText='padding:2px 10px;margin-left:6px'; b.onclick=()=>woViewById(id);
+  box.appendChild(b);
+}
+/* a request-only sign-in: its own form, its own wording */
+function woRoleApply(){
+  const pr = WoPortal && WoSt.form==='project_request';
+  const tab=[...document.querySelectorAll('#tabs button')].find(b=>b.dataset.view==='wo');
+  if(tab && tab.firstChild && tab.firstChild.nodeType===3)
+    tab.firstChild.nodeValue = pr ? 'Project Requests' : 'Work Orders';
+  if(pr && !WoSt.editId && $('#pr_dept') && !$('#pr_dept').value) $('#pr_dept').value=WoSt.dept||'';
+  woFormShow();
+  if(!$('#view-wo').classList.contains('hide')) renderWo();
+}
+function prWire(){
+  if(!$('#pr_save')) return;
+  $('#pr_save').onclick=prSave;
+  $('#pr_clear').onclick=()=>{ prReset(); prMsg(''); };
+  ['pr_add','pr_add_seed','pr_detailed','pr_onsite','pr_billing'].forEach(i=>
+    $('#'+i).addEventListener('change', prToggle));
+  $('#pr_photoadd').onclick=()=>{
+    if(DB.mode==='demo'){ $('#pr_photomsg').textContent='demo mode — no file storage'; return; }
+    if(!State.token){ $('#pr_photomsg').textContent='sign in first'; return; }
+    $('#pr_photo_in').click();
+  };
+  $('#pr_photo_in').addEventListener('change', async e=>{
+    const files=[...(e.target.files||[])]; e.target.value='';
+    const pm=$('#pr_photomsg');
+    for(let i=0;i<files.length;i++){
+      pm.textContent='uploading '+(i+1)+' of '+files.length+'…';
+      try{ const p=await svUploadPhoto(files[i]); p.mime=files[i].type||null;
+        PrSt.photos.push(p); prPhotosDraw($('#pr_photos'), PrSt.photos, true); }
+      catch(err){ pm.textContent='⚠ '+err.message; return; }
+    }
+    if(files.length) pm.textContent=PrSt.photos.length+' file'+(PrSt.photos.length>1?'s':'')+' attached.';
+  });
+  prToggle();
+}
 function woWire(){
   if(!$('#wo_save')) return;
+  prWire();
   $('#wo_save').onclick=woSave;
   $('#wo_clear').onclick=()=>{ woReset(); woMsg(''); };
   woProdWire();
@@ -10302,6 +10834,7 @@ const BidSt = { id:null, meas:[], zones:[], photos:[], quoted:false, orig:null }
 const bdNorm = v => String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 function bidReset(){
   BidSt.id=null; BidSt.meas=[]; BidSt.zones=[]; BidSt.photos=[]; BidSt.quoted=false; BidSt.orig=null;
+  BidSt.woId=null; woLinkRender();
   ['bd_customer','bd_phone','bd_address','bd_city','bd_zip','bd_notes']
     .forEach(i=>{ const el2=$('#'+i); if(el2) el2.value=''; });
   const pr=$('#bd_product'); if(pr) pr.value='';
@@ -10807,6 +11340,7 @@ function openBid(b){
 }
 function openBidFill(b){
   BidSt.id=b.id;
+  BidSt.woId=b.work_order_id||null; woLinkRender();
   BidSt.quoted=(b.status==='quoted');
   BidSt.orig={name:b.customer_name||'', addr:b.address_raw||''};
   BidSt.meas=(b.measurements&&Array.isArray(b.measurements.areas))
@@ -11446,6 +11980,14 @@ function renderBidPanel(){
       esc(State.bidNotes)+'</div></div>'
     : '';
   $('#bp_state').textContent = State.fromBidId ? '· from a bid' : '';
+  /* a quote that began as a work order / project request links back to it */
+  if(State.fromWoId){
+    const st9=$('#bp_state'), id9=State.fromWoId;
+    const vb=document.createElement('button'); vb.type='button'; vb.className='btn ghost sm';
+    vb.style.cssText='margin-left:8px;padding:2px 10px;text-transform:none;letter-spacing:0';
+    vb.textContent='View request'; vb.onclick=()=>woViewById(id9);
+    st9.appendChild(vb);
+  }
   /* photo pool — green ring + "✓ on event" = attached to THIS quote */
   const pbox=$('#bp_photos');
   pbox.innerHTML = SiteVisit.pool.length ? SiteVisit.pool.map((p2,i)=>{
