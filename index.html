@@ -328,6 +328,19 @@ body.womode #boot{display:none}
 .wonote input{flex:1}
 #q_reqcard{border:2px solid var(--accent);margin-bottom:16px}
 #q_reqcard .q_reqcols{columns:2;column-gap:28px}
+/* Request on the left, the quote (job site, bid visit, pricing) on the right
+   — per Taylor 2026-12-29. Falls back to stacked on narrow screens. */
+@media(min-width:1081px){
+  body:not(.splitview) #view-quote.withreq{display:grid;grid-template-columns:minmax(330px,.62fr) minmax(0,1.38fr);gap:16px;align-items:start}
+  body:not(.splitview) #view-quote.withreq>#q_reqcard{grid-column:1;margin-bottom:0;position:sticky;top:112px;
+    max-height:calc(100vh - 128px);overflow:auto}
+  body:not(.splitview) #view-quote.withreq>.qgrid{grid-column:2;grid-template-columns:1fr}
+  body:not(.splitview) #view-quote.withreq #q_reqcard .q_reqcols{columns:1}
+  body:not(.splitview) #view-quote.withreq #q_reqcard .wodk{flex:0 0 132px}
+  body:not(.splitview) #view-quote.withreq #q_reqcard .wosteps{flex-wrap:wrap;row-gap:6px}
+  body:not(.splitview) #view-quote.withreq #q_reqsend{width:100%}
+  body.reqsplit:not(.splitview) main:has(#view-quote.withreq:not(.hide)){max-width:1700px}
+}
 #q_reqcard .q_reqcols .wodl{break-inside:avoid}
 #q_reqcard .q_reqcols .wodk{flex:0 0 190px}
 @media(max-width:900px){#q_reqcard .q_reqcols{columns:1}.woofferbox .wodk{flex:0 0 auto}.wologrow{flex-wrap:wrap}.wologwhen,.wologwho{flex:0 0 auto}}
@@ -1867,7 +1880,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29m-request-workflow';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29n-request-side-by-side';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10697,11 +10710,22 @@ async function woScheduleBid(w){
   await renderWo(); updateWoBadge();
 }
 /* ---- Blowers: the request rides along on the quote form ---- */
+// Side by side while the request is showing; "Hide" folds it back to a bar
+// across the top so the quote gets the full width again.
+function woReqSplit(on){
+  const split=!!on && !WoSt.reqHidden;
+  $('#view-quote').classList.toggle('withreq', split);
+  document.body.classList.toggle('reqsplit', split);
+  const bd=$('#q_reqbody'), tg=$('#q_reqtoggle');
+  if(bd) bd.classList.toggle('hide', !!on && !!WoSt.reqHidden);
+  if(tg) tg.textContent = WoSt.reqHidden ? 'Show' : 'Hide';
+}
 function woReqCardRender(){
   const card=$('#q_reqcard'); if(!card) return;
   const w=State.fromWo;
   const on=!!(w && w.kind==='project_request' && State.fromWoId && String(State.fromWoId)===String(w.id));
   card.classList.toggle('hide', !on);
+  woReqSplit(on);
   if(!on) return;
   const s=woStage(w), body=$('#q_reqbody');
   $('#q_reqtitle').innerHTML='Project request — '+esc(w.customer_name||'')+
@@ -11506,8 +11530,8 @@ function woWire(){
   prWire();
   $('#wo_save').onclick=woSave;
   $('#wo_clear').onclick=()=>{ woReset(); woMsg(''); };
-  { const tg=$('#q_reqtoggle'); if(tg) tg.onclick=()=>{ const bd=$('#q_reqbody');
-      const hid=bd.classList.toggle('hide'); tg.textContent=hid?'Show':'Hide'; }; }
+  { const tg=$('#q_reqtoggle'); if(tg) tg.onclick=()=>{ WoSt.reqHidden=!WoSt.reqHidden;
+      woReqSplit(!$('#q_reqcard').classList.contains('hide')); }; }
   woProdWire();
   $('#wo_phone').addEventListener('blur', ()=>{
     const v=$('#wo_phone').value; if(v.trim()) $('#wo_phone').value=fmtPhoneTyped(v); });
