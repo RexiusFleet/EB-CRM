@@ -1919,7 +1919,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30f-completed-jobs';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30g-drive-follows-loads';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3964,7 +3964,10 @@ function estimateCtx(){
     depth_in: $('#q_depth').value==='fill' ? 0 : (parseFloat($('#q_depth').value)||null),
     city: $('#q_city').value || extractCity($('#q_address').value),
     zip: $('#q_zip').value || extractZip($('#q_address').value),
-    siteHistory: State.site ? {quotes:State.site.quotes, orders:State.site.orders} : {quotes:[],orders:[]},
+    /* never the quote that is open: its own saved drive time (already
+       multiplied by its loads) must not feed its own estimate */
+    siteHistory: State.site ? {quotes:(State.site.quotes||[]).filter(x=>!State.savedQuoteId || String(x.id)!==String(State.savedQuoteId)),
+                               orders:State.site.orders} : {quotes:[],orders:[]},
     blowBenchmarks: State.ref.blow_benchmarks,
     driveZones: State.ref.drive_zones,
     settings: State.ref.settings
@@ -6392,8 +6395,33 @@ async function openQuote(r){
   try{ renderBatchPanel(); }catch(e){}
   SchedUI.forcePick=false; updateSchedMode();
   renderSchedState(r); recalc(); refreshCrewLoad();
-  if(r.site_key) loadSite(r.site_key, {address1:r.address_raw,city:r.city,zip:r.zip},
-                          {keepTyped:true, preserveHours:true});
+  const site9 = r.site_key ? loadSite(r.site_key, {address1:r.address_raw,city:r.city,zip:r.zip},
+                          {keepTyped:true, preserveHours:true}) : null;
+  Promise.resolve(site9).catch(()=>{}).then(()=>autoFillReconcile(r));
+}
+/* A reopened quote keeps its saved hours — but hours that were only ever the
+   app's own estimate are not "the rep's numbers", and freezing them meant the
+   drive time stopped following the truckloads when the volume changed
+   (Taylor 2026-12-30). So after the quote and its site history are loaded:
+   a saved drive / loading time that still equals the estimate goes back to
+   following the estimate. On a DRAFT, a drive time that equals ONE round
+   trip while the job now needs several loads is the stale estimate, and is
+   brought up to date; a typed number is left alone. */
+async function autoFillReconcile(r){
+  try{ if(!suggData.capMap) await loadSuggData(); }catch(e){}
+  if(String(State.savedQuoteId)!==String(r.id)) return;          // another quote is open now
+  let d=null; try{ d=Engine.estimateDrive(estimateCtx()); }catch(e){ return; }
+  const loads=projectLoads().loads||1, near=(a,b)=>Math.abs((Number(a)||0)-(Number(b)||0))<0.011;
+  const saved=parseFloat($('#q_drive').value)||0, auto=Math.round(d.hours*loads*100)/100;
+  let changed=false;
+  if(near(saved, auto)) autoFill.drive=true;
+  else if(r.status==='draft' && loads>1 && near(saved, d.hours)){ autoFill.drive=true; changed=true; }
+  const prep=parseFloat($('#q_prep').value)||0;
+  if(near(prep, 0.5*loads)) autoFill.prep=true;
+  else if(r.status==='draft' && loads>1 && near(prep, 0.5)){ autoFill.prep=true; changed=true; }
+  if(changed || autoFill.drive || autoFill.prep){ try{ recalc(); }catch(e){} }
+  if(changed){ try{ toast('Drive and loading time were brought up to date for '+loads+' truckloads.', false); }catch(e){}
+    try{ woAutoPoke(); }catch(e){} }
 }
 
 /* ============================== dashboard =============================== */
