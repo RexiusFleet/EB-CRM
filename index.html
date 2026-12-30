@@ -725,7 +725,7 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
               <!-- Internal jobs are charged at cost, not at the target price
                    (per Taylor 2026-12-29): show that one total on the quote. -->
               <div class="kv total hide" id="inttotalrow" style="background:var(--panel-2);border:2px solid var(--accent);border-radius:8px;padding:10px 12px;margin-top:10px">
-                <span class="k">Internal job total <span class="small" style="font-weight:400">material at cost + labor + equipment, overhead included</span></span>
+                <span class="k">Internal job total <span class="small" style="font-weight:400" id="k_inttotal">material at cost + labor & equipment, overhead included</span></span>
                 <span class="v" id="o_inttotal">—</span></div>
               <div class="kv hide" id="intperloadrow"><span class="k" id="k_intperload">Internal total per truckload</span>
                 <span class="v" id="o_intperload">—</span></div>
@@ -798,6 +798,10 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
             <div class="row" style="margin-top:10px;border-top:1px solid var(--line-2);padding-top:12px">
               <button class="btn" id="savequote"
                 style="background:var(--accent);color:var(--accent-ink)">Save quote</button>
+              <!-- A project-request quote saves itself as the rep works (per
+                   Taylor 2026-12-29): no Save button, only Send to manager. -->
+              <button class="btn hide" id="q_sendmgr" type="button"
+                style="background:var(--accent);color:var(--accent-ink)">Send to manager</button>
               <button class="btn ghost" id="newquote" style="flex:0 0 auto">Clear</button>
               <button class="btn ghost" id="lostquote"
                 style="color:var(--danger);flex:0 0 auto">Mark lost</button>
@@ -1887,7 +1891,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29q-request-site-history';   // shown in the header; check it after deploying
+const BUILD = '2026-12-29r-request-autosave';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3850,7 +3854,17 @@ function internalTotalDraw(){
   const row=$('#inttotalrow'); if(!row) return;
   const on=!!($('#q_internal')&&$('#q_internal').checked);
   row.classList.toggle('hide', !on);
-  if(on) $('#o_inttotal').textContent = State.intTotal==null ? '—' : money2(State.intTotal);
+  if(on){
+    $('#o_inttotal').textContent = State.intTotal==null ? '—' : money2(State.intTotal);
+    const k9=$('#k_inttotal');
+    if(k9){
+      const adj = State.intTotal!=null && State.intBase!=null && Math.abs(State.intTotal-State.intBase)>=0.005;
+      k9.textContent = State.intTotal==null || State.intMat==null ? 'material at cost + labor & equipment, overhead included'
+        : 'material at cost '+money2(State.intMat)+' + labor & equipment '+money2(State.intTotal-State.intMat)+
+          (adj ? ' — bid amount entered; the '+money2(Math.abs(State.intTotal-State.intBase))+' '+
+                 (State.intTotal>State.intBase?'added to':'taken off')+' the calculated '+money2(State.intBase)+' sits in labor & equipment' : '');
+    }
+  }
   // Multi-load jobs also read per truckload, same as the target price does.
   const pr=$('#intperloadrow'); if(!pr) return;
   let loads=1; try{ loads=projectLoads().loads||1; }catch(e){}
@@ -4933,7 +4947,12 @@ function recalc(){
     } }
   $('#o_target').textContent=money(p.targetPrice!=null && seed.total
     ? p.targetPrice+seed.total : p.targetPrice);
-  State.intTotal = p.cost==null ? null : p.cost + (seed.on && seed.total>0 ? seed.total : 0);
+  State.intBase = p.cost==null ? null : p.cost + (seed.on && seed.total>0 ? seed.total : 0);
+  State.intMat  = p.materialCost==null ? null : p.materialCost + (seed.on && seed.total>0 ? seed.total : 0);
+  /* The engine falls back to the target when no bid is typed, so "typed"
+     is read off the field itself. */
+  State.intTotal = State.intBase==null ? null
+    : ($('#q_bid').value!=='' && p.bidAmount>0 ? p.bidAmount : State.intBase);
   internalTotalDraw();
   /* Multi-load projects also read as price per truckload -- the number the
      office compares against single-load jobs. Based on the bid when one is
@@ -6253,7 +6272,12 @@ async function openQuote(r){
   delete $('#q_account').dataset.auto;
   set('q_yards', r.yards); set('q_prep', r.prep_hours); set('q_drive', r.drive_hours);
   set('q_blow', r.blow_hours); set('q_helpers', r.helpers); set('q_notes', r.notes);
-  set('q_bid', r.bid_amount);
+  /* An internal job is charged at cost unless the rep typed a bid. A saved
+     bid that is only the target price was never typed — leave the field
+     blank so it does not read as a change (per Taylor 2026-12-29). */
+  { const b9=Number(r.bid_amount), t9=Number(r.target_price), s9=Number(r.seed_cost)||0;
+    const untyped9 = r.internal && r.target_price!=null && (Math.abs(b9-t9)<0.005 || Math.abs(b9-(t9+s9))<0.005);
+    set('q_bid', untyped9 ? '' : r.bid_amount); }
   set('q_seedname', r.seed_product); set('q_seedqty', r.seed_qty);
   set('q_seedcost', r.seed_cost);
   $('#q_internal').checked = !!r.internal;
@@ -10539,7 +10563,7 @@ async function woConvertQuote(w){
   /* Same rule as bid notes: the summary lands in Site notes, where the rep
      trims anything the crew does not need before saving. */
   const sn=$('#q_sitenotes');
-  if(sn){ sn.value=woSummary(w); try{ snGrow(); }catch(e){} }
+  if(sn){ sn.value = w.kind==='project_request' ? prJobNotes(w) : woSummary(w); try{ snGrow(); }catch(e){} }
   State.fromWoId=w.id; State.fromWo=w;
   if(w.kind==='project_request') prQuoteExtras(w);
   woReqCardRender();
@@ -10560,7 +10584,8 @@ async function woConvertQuote(w){
   if(w.kind==='project_request'){
     msg('Project request loaded'+(w.department?' from '+w.department:'')+
       (w.yards!=null?'':' — the volume is NOT known, the 15 yd shown is only the default')+
-      '. Its answers are in Site notes (trim what the crew does not need). It is marked handled when this quote is saved.', false);
+      '. Only the job details went into the crew notes — the full request stays beside the quote. This quote saves itself as you work.', false);
+    woAutoPoke();
     return;
   }
   msg('Work order loaded — '+woTfLabel(w.timeframe)+
@@ -10660,24 +10685,33 @@ const money0 = v => (v==null||isNaN(v)) ? '—' : '$'+Number(v).toLocaleString(u
 function woOfferFromQuote(q, w){
   if(q.material_cost==null) return null;                 // a product with no cost cannot be priced
   const r2=v=>Math.round(v*100)/100;
-  const mat=(Number(q.material_cost)||0)+(Number(q.seed_cost)||0);
-  const lab=Number(q.labor_cost)||0, eq=Number(q.equip_cost)||0, oh=Number(q.overhead)||0;
-  const base=lab+eq, ohLab= base>0 ? oh*lab/base : oh/2;
-  const labor=r2(lab+ohLab), equipment=r2(eq+(oh-ohLab)), material=r2(mat);
+  const material=r2((Number(q.material_cost)||0)+(Number(q.seed_cost)||0));
+  const le=(Number(q.labor_cost)||0)+(Number(q.equip_cost)||0)+(Number(q.overhead)||0);
+  let total=r2(material+le), adjusted=false;
+  /* INTERNAL jobs only (per Taylor 2026-12-29): a bid amount the rep typed
+     IS the total, and the difference from the calculated cost sits in the
+     labor & equipment bucket — material always stays at cost. */
+  const bid=Number(q.bid_amount);
+  /* An untyped bid is saved as the target price itself — that is not a
+     change the rep made, so it does not count. */
+  const tgt=Number(q.target_price), seedc=Number(q.seed_cost)||0;
+  const untyped = q.target_price!=null && (Math.abs(bid-tgt)<0.005 || Math.abs(bid-(tgt+seedc))<0.005);
+  if(q.internal && bid>0 && !untyped && Math.abs(bid-total)>=0.005){ total=r2(bid); adjusted=true; }
   const hold = q.status==='sent' && !!q.scheduled_date;
   const sold = q.status==='won' && !!q.scheduled_date;
   return { quote_id:q.id, product:q.product||null, yards:q.yards!=null?Number(q.yards):null,
-    material:material, labor:labor, equipment:equipment, total:r2(material+labor+equipment),
+    material:material, labor_equipment:r2(total-material), total:total, adjusted:adjusted,
     retail: q.target_price!=null ? r2(Number(q.target_price)) : null,
     hold:hold, sold:sold, date:q.scheduled_date||null, time:q.scheduled_time||null,
     needed_by:(w&&w.wanted_date)||null };
 }
 function woOfferRowsHtml(o){
   const row=(k,v,cls)=>'<div class="wodl'+(cls?' '+cls:'')+'"><span class="wodk">'+esc(k)+'</span><span class="wodv mono">'+esc(v)+'</span></div>';
+  // offers sent before 2026-12-29 kept labor and equipment apart
+  const le = o.labor_equipment!=null ? o.labor_equipment : (Number(o.labor)||0)+(Number(o.equipment)||0);
   return '<div class="wodetail">'+
     row('Material at cost'+(o.product?' — '+o.product+(o.yards!=null?', '+o.yards+' yd':''):''), money0(o.material))+
-    row('Labor (with its share of overhead)', money0(o.labor))+
-    row('Equipment (with its share of overhead)', money0(o.equipment))+
+    row('Labor & equipment (overhead included)', money0(le))+
     row('Total for your department', money0(o.total), 'total')+
     (o.loads>=2 && o.per_load!=null ? row('Per truckload ('+o.loads+' loads)', money0(o.per_load)) : '')+
     row('Retail value', money0(o.retail))+'</div>';
@@ -10748,6 +10782,65 @@ async function woScheduleBid(w){
   toast('📌 Bid visit penciled onto '+when+' — it is on the calendar, and the manager can see it on the request.', false);
   await renderWo(); updateWoBadge();
 }
+/* ---- A project-request quote AUTOSAVES (per Taylor 2026-12-29) ----
+   No Save button on these: every edit saves the quote about a second and a
+   half after the rep stops typing, keeping whatever it already is (a draft
+   stays a draft, a hold stays a hold with its slot untouched). Hold and
+   Schedule are still the rep's own clicks — an autosave never books. */
+const WoAuto={t:null, busy:false, again:false};
+function woIsReqQuote(){
+  const w=State.fromWo;
+  return !!(w && w.kind==='project_request' && State.fromWoId && String(State.fromWoId)===String(w.id));
+}
+function woAutoCan(){
+  if(!woIsReqQuote() || !State.lastPrice) return false;
+  if(!$('#q_product').value || !String($('#q_customer').value||'').trim()) return false;
+  const rc=currentRate(); if(rc && rc.needs_cost) return false;
+  const st=State.qstatus||'draft';
+  if(st==='lost') return false;
+  // a held/booked quote autosaves only while its booking is left alone
+  if((st==='sent'||st==='won') && !(State.savedQuoteId && State.scheduled &&
+      typeof SchedUI!=='undefined' && SchedUI.mode==='booked')) return false;
+  return true;
+}
+function woAutoPoke(){
+  if(!woIsReqQuote()) return;
+  clearTimeout(WoAuto.t); WoAuto.t=setTimeout(woAutoRun, 1500);
+}
+async function woAutoRun(){
+  clearTimeout(WoAuto.t); WoAuto.t=null;
+  if(WoAuto.busy){ WoAuto.again=true; return; }
+  if(!woAutoCan()) return;
+  WoAuto.busy=true; State.autoSaving=true;
+  try{ await saveQuote(State.qstatus||'draft', {auto:true}); }catch(e){}
+  finally{ State.autoSaving=false; WoAuto.busy=false; }
+  if(WoAuto.again){ WoAuto.again=false; woAutoPoke(); }
+}
+/* Save button out, Send to manager in — only on a project-request quote. */
+function woQuoteButtons(){
+  const on=woIsReqQuote();
+  const sv=$('#savequote'), sm=$('#q_sendmgr');
+  if(sv) sv.classList.toggle('hide', on);
+  if(sm){ sm.classList.toggle('hide', !on);
+    if(on){ const s9=woStage(State.fromWo);
+      sm.textContent = s9==='sent_for_approval' ? 'Send an updated quote to the manager'
+        : (s9==='approved'||s9==='scheduled') ? 'Re-send to manager' : 'Send to manager'; } }
+}
+/* Only the JOB DETAILS go to the crew's notes (per Taylor 2026-12-29) —
+   the rest of the request stays on the request panel beside the quote. */
+function prJobNotes(w){
+  const q=w.request||{}, L=[];
+  if(w.notes) L.push(String(w.notes).trim());
+  if(q.sqft) L.push('Square footage: '+Number(q.sqft).toLocaleString()+' sf');
+  if(q.detailed) L.push('Detailed job'+(q.detailed_note?': '+q.detailed_note:' — extra time or edgers'));
+  if(q.poc_name || q.poc_phone) L.push('Point of contact: '+[q.poc_name, q.poc_phone?fmtPhoneTyped(q.poc_phone):''].filter(Boolean).join(' · '));
+  else if(q.onsite_contact) L.push('Onsite contact: '+q.onsite_contact);
+  if(q.access) L.push('Equipment access: '+q.access);
+  const when=[q.when, w.wanted_date?'needed by '+dfmt(w.wanted_date):''].filter(Boolean).join(' · ');
+  if(when) L.push('Completion: '+when);
+  if(q.customer_info) L.push('About the customer: '+q.customer_info);
+  return L.join('\n');
+}
 /* ---- Blowers: the request rides along on the quote form ---- */
 // Side by side while the request is showing; "Hide" folds it back to a bar
 // across the top so the quote gets the full width again.
@@ -10765,6 +10858,7 @@ function woReqCardRender(){
   const on=!!(w && w.kind==='project_request' && State.fromWoId && String(State.fromWoId)===String(w.id));
   card.classList.toggle('hide', !on);
   woReqSplit(on);
+  woQuoteButtons();
   if(!on) return;
   const s=woStage(w), body=$('#q_reqbody');
   $('#q_reqtitle').innerHTML='Project request — '+esc(w.customer_name||'')+
@@ -10784,10 +10878,10 @@ function woReqCardRender(){
   b.onclick=()=>woSendDialog();
   act.appendChild(b);
   $('#q_reqhint').textContent = !State.savedQuoteId
-    ? 'Fill in and SAVE the quote first. To hold a slot for this job, pick the date and truck and press Hold; otherwise just Save quote.'
+    ? 'This quote saves itself as you work. To hold a slot for this job, pick the date and truck and press Hold before you send.'
     : s==='approved' ? 'Approved by the manager — pick the date and truck and press Schedule.'
     : s==='scheduled' ? 'This job is scheduled.'
-    : 'Sends the price breakdown from the quote as last saved. Hold first if you want the slot held while they decide.';
+    : 'This quote saves itself as you work. Hold first if you want the slot held while the manager decides.';
 }
 async function woLoadForQuote(id){
   if(!id){ State.fromWo=null; woReqCardRender(); return; }
@@ -10799,7 +10893,17 @@ async function woLoadForQuote(id){
 }
 async function woSendDialog(){
   const w=State.fromWo; if(!w) return;
-  if(!State.savedQuoteId){ toast('Save the quote first — the price comes from the saved quote.', true); return; }
+  // the quote saves itself — make sure the latest edits are in before sending
+  clearTimeout(WoAuto.t); WoAuto.t=null;
+  for(let i=0;i<40 && WoAuto.busy;i++) await new Promise(r=>setTimeout(r,150));
+  if(woAutoCan()){ WoAuto.busy=true; State.autoSaving=true;
+    try{ await saveQuote(State.qstatus||'draft', {auto:true}); }catch(e){}
+    finally{ State.autoSaving=false; WoAuto.busy=false; } }
+  if(!State.savedQuoteId){
+    const rc9=currentRate();
+    toast(!$('#q_product').value ? 'Pick the product first — there is no price to send yet.'
+      : (rc9&&rc9.needs_cost) ? 'Set a cost for '+rc9.product+' on the Rate Card first — there is no price to send yet.'
+      : 'Fill in the customer and product first — there is no price to send yet.', true); return; }
   let q=null; try{ q=await DB.getQuote(State.savedQuoteId); }catch(e){}
   if(!q){ toast('The saved quote was not found — save it again.', true); return; }
   const o=woOfferFromQuote(q, w);
@@ -10814,7 +10918,7 @@ async function woSendDialog(){
   wrap.innerHTML='<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:560px;width:100%;max-height:88vh;overflow:auto;padding:16px">'+
     '<b style="font-size:18px">Send to '+esc(woWho(w))+' for approval</b>'+
     '<div class="small muted" style="margin:2px 0 10px">'+esc(w.customer_name||'')+(w.department?' · '+esc(w.department):'')+
-      ' — from the quote as last saved</div>'+
+      '</div>'+
     woOfferRowsHtml(o)+
     '<div class="small" style="margin-top:10px">'+
       (o.hold ? '📌 <b>A hold is on the calendar for '+esc(when)+'.</b> If the manager approves, it becomes a scheduled job automatically.'
@@ -11572,6 +11676,10 @@ function woWire(){
   prWire();
   $('#wo_save').onclick=woSave;
   $('#wo_clear').onclick=()=>{ woReset(); woMsg(''); };
+  { const sm=$('#q_sendmgr'); if(sm) sm.onclick=()=>woSendDialog();
+    const vq=$('#view-quote');
+    if(vq){ const poke=e=>{ if(e.target && e.target.closest && e.target.closest('#q_reqcard')) return; woAutoPoke(); };
+      vq.addEventListener('input', poke); vq.addEventListener('change', poke); } }
   { const tg=$('#q_reqtoggle'); if(tg) tg.onclick=()=>{ WoSt.reqHidden=!WoSt.reqHidden;
       woReqSplit(!$('#q_reqcard').classList.contains('hide')); }; }
   woProdWire();
@@ -13853,6 +13961,13 @@ function setSaveBusy(on, status){
 }
 async function saveQuote(status, opts){
   opts = opts || {};
+  /* A button press never races the request quote's autosave (two saves of a
+     brand-new quote would create it twice): cancel the pending one and wait
+     out one that is running. */
+  if(!opts.auto && typeof WoAuto!=='undefined'){
+    clearTimeout(WoAuto.t); WoAuto.t=null;
+    for(let i9=0;i9<60 && WoAuto.busy;i9++) await new Promise(r=>setTimeout(r,150));
+  }
   const wasStatus = State.qstatus || 'draft';   // what the quote WAS, for messaging
   status = status || wasStatus;
   const p = State.lastPrice; if(!p) return;
@@ -14367,6 +14482,13 @@ function toast(t,bad){
     setTimeout(()=>{ el.remove(); },400); }, bad?6500:4000);
 }
 function msg(t,bad){
+  if(State.autoSaving){                 // an autosave never pops a toast
+    const el9=$('#savemsg_q'), now=new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+    if(el9) el9.innerHTML='<div class="small '+(bad?'':'muted')+'" style="'+(bad?'color:var(--danger)':'')+'">'+
+      esc(bad ? 'Not saved yet — '+t : '✓ Saved automatically at '+now)+'</div>';
+    $('#savemsg').innerHTML='';
+    return;
+  }
   toast(t,bad);
   const h='<div class="note '+(bad?'bad':'ok')+'">'+esc(t)+'</div>';
   $('#savemsg').innerHTML=h;
