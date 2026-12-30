@@ -1919,7 +1919,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30e-settings-rates';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30f-completed-jobs';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10767,6 +10767,15 @@ function woIsScheduledOpen(w){
   const sw=woSchedWhen(w);
   return !sw || sw.date >= calFmt(new Date());
 }
+/* Completed = a scheduled job whose day has passed. It stays under
+   "Completed jobs" for one week after that day (per Taylor 2026-12-30). */
+function woIsCompletedRecent(w){
+  if(woStage(w)!=='scheduled') return false;
+  const sw=woSchedWhen(w); if(!sw) return false;
+  const today=calFmt(new Date()); if(sw.date >= today) return false;
+  const wk=new Date(); wk.setDate(wk.getDate()-7);
+  return sw.date >= calFmt(wk);
+}
 function woMove(w, review){
   const s=woStage(w), turn=woTurn(w), mgr=woWho(w)||'the manager';
   const order={submitted:1,bid_scheduled:2,quoting:3,sent_for_approval:4,approved:5,denied:5,scheduled:6};
@@ -10785,7 +10794,8 @@ function woMove(w, review){
   const noteForMe = noteIn && !mine;
   const cls = turn==='done' ? 'done' : (mine||noteForMe) ? 'mine' : 'theirs';
   const sw = s==='scheduled' ? woSchedWhen(w) : null;
-  if(sw){ next[0]=next[1]='On the calendar for '+sw.label+' — nothing left to do'; }
+  const completed = !!(sw && sw.date < calFmt(new Date()));
+  if(sw){ next[0]=next[1]= completed ? 'Job was done '+sw.label : 'On the calendar for '+sw.label+' — nothing left to do'; }
   const bw = s==='bid_scheduled' ? woBidWhen(w) : null;
   if(s==='bid_scheduled'){
     if(bw && !bw.passed){ next[0]='Bid visit '+bw.label+' — comes back to Needs you after the visit, to create the quote';
@@ -10805,7 +10815,7 @@ function woMove(w, review){
       '<div class="womove bad"><span class="wm_who">Cancelled</span><span class="wm_do">'+esc(next[0])+'</span>'+
       '<span class="wm_stage muted"><b>Cancelled</b></span></div>' };
   }
-  const who = turn==='done' ? 'Scheduled'
+  const who = turn==='done' ? (completed ? 'Completed' : 'Scheduled')
     : mine ? 'Your move'
     : noteForMe ? 'New note for you'
     : 'Waiting on '+(turn==='manager' ? mgr : 'Blowers');
@@ -10814,7 +10824,7 @@ function woMove(w, review){
   return { cls:cls, mine:(mine||noteForMe), html:
     '<div class="womove '+cls+'"><span class="wm_who">'+esc(who)+'</span>'+
     '<span class="wm_do">'+esc(todo)+'</span>'+
-    '<span class="wm_stage muted"><b>'+esc(WO_STAGES[s]||'')+'</b></span></div>' };
+    '<span class="wm_stage muted"><b>'+esc(completed ? 'Completed' : (WO_STAGES[s]||''))+'</b></span></div>' };
 }
 /* The step strip. A bid visit is OPTIONAL (per Taylor 2026-12-30: "only a
    step if Ian deems it necessary") — it only appears when one was scheduled,
@@ -10869,7 +10879,7 @@ function woKeyHtml(w){
   const hw=woHoldWhen(w);
   if(hw) out.push(chip('📅','Hold on the calendar', hw.label, 'var(--thisq)'));
   const sw=s==='scheduled' ? woSchedWhen(w) : null;
-  if(sw) out.push(chip('✅','Scheduled', sw.label, 'var(--good)'));
+  if(sw) out.push(chip('✅', sw.date < calFmt(new Date()) ? 'Completed' : 'Scheduled', sw.label, 'var(--good)'));
   if(w.offer && w.offer.total!=null && (s==='sent_for_approval'||s==='approved'||s==='denied'||s==='scheduled'))
     out.push(chip('💲','Quote', money0(w.offer.total), 'var(--muted)'));
   if((s==='denied'||s==='approved') && w.decision_note)
@@ -11377,6 +11387,9 @@ async function renderWo(){
   const sched=rows.filter(woIsScheduledOpen).sort((a,b)=>
     String((woSchedWhen(a)||{}).date||'9999').localeCompare(String((woSchedWhen(b)||{}).date||'9999')));
   section('Scheduled jobs', sched, review ? 'No internal jobs on the calendar.' : '', true);
+  const doneJobs=rows.filter(woIsCompletedRecent).sort((a,b)=>
+    String(woSchedWhen(b).date).localeCompare(String(woSchedWhen(a).date)));      // newest first
+  section('Completed jobs — last 7 days', doneJobs, '', true);
 }
 /* The red count on the Work Orders tab: how many are waiting for review. */
 async function updateWoBadge(){
