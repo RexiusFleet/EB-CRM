@@ -304,6 +304,24 @@ body.womode #boot{display:none}
 .wocard.open .woline{background:var(--panel-2);border-bottom:1px solid var(--line)}
 .wocard .wobody{padding:8px 14px 12px 30px}
 .wocard .woact2{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+/* Whose move + what stage, loud, on top of every department request
+   (per Taylor 2026-12-30). Orange = yours, grey = the other side's. */
+.womove{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.womove .wm_who{font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:12.5px;padding:4px 10px;border-radius:6px;white-space:nowrap}
+.womove .wm_do{font-weight:600;flex:1 1 220px}
+.womove .wm_stage{font-size:12.5px;white-space:nowrap}
+.womove .wm_stage b{font-weight:700}
+.womove.mine{background:var(--warn-soft);border-bottom-color:var(--warn)}
+.womove.mine .wm_who{background:var(--warn);color:var(--bg)}
+.womove.mine .wm_do{color:var(--ink)}
+.womove.theirs{background:var(--panel-2)}
+.womove.theirs .wm_who{background:var(--line);color:var(--ink)}
+.womove.theirs .wm_do{color:var(--muted);font-weight:500}
+.womove.done{background:var(--accent-soft)}
+.womove.done .wm_who{background:var(--accent);color:var(--accent-ink)}
+.wocard.mine{border-color:var(--warn);border-left:5px solid var(--warn)}
+#q_reqcard .womove{border:1px solid var(--line);border-radius:8px;margin:0 0 10px}
+#q_reqcard .womove.mine{border-color:var(--warn)}
 /* request workflow: where it is, the price that was sent, the history */
 .wosteps{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:2px 0 10px;font-size:12px}
 .wostep{padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--panel)}
@@ -1891,7 +1909,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-29r-request-autosave';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30a-whose-move';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10647,6 +10665,36 @@ function woNeedsManager(w){
   return woStage(w)==='sent_for_approval' || (woTurn(w)!=='done' && w.last_note_by==='blowers' &&
     Array.isArray(w.log) && w.log.length && w.log[w.log.length-1].kind==='note');
 }
+/* The one-glance banner: whose move it is, what they do next, which stage.
+   `review` = the reader is Blowers (Ian); otherwise the requesting manager. */
+function woMove(w, review){
+  const s=woStage(w), turn=woTurn(w), mgr=woWho(w)||'the manager';
+  const order={submitted:1,bid_scheduled:2,quoting:3,sent_for_approval:4,approved:5,denied:5,scheduled:6};
+  const next={
+    submitted:        ['Schedule a bid visit or create a quote', 'Blowers will schedule a bid visit or build the quote'],
+    bid_scheduled:    ['Do the bid visit, then create the quote', 'Blowers has a bid visit scheduled, then builds the quote'],
+    quoting:          ['Finish the quote and send it to the manager', 'Blowers is building the quote'],
+    sent_for_approval:['Approve or deny the quote', mgr+' needs to approve or deny the quote'],
+    approved:         ['Approved — put it on the calendar', 'Approved — Blowers is picking the date'],
+    denied:           ['Denied — revise the quote and send it again', 'Denied — Blowers is revising the quote'],
+    scheduled:        ['Approved and on the calendar — nothing left to do','Approved and on the calendar — nothing left to do'],
+    closed:           ['Closed','Closed'] }[s] || ['',''];
+  const mine = turn!=='done' && ((turn==='manager')===(!review));
+  const lastNote = Array.isArray(w.log) && w.log.length && w.log[w.log.length-1].kind==='note';
+  const noteIn = turn!=='done' && lastNote && w.last_note_by===(review?'manager':'blowers');
+  const noteForMe = noteIn && !mine;
+  const cls = turn==='done' ? 'done' : (mine||noteForMe) ? 'mine' : 'theirs';
+  const who = turn==='done' ? (s==='closed'?'Closed':'Done')
+    : mine ? 'Your move'
+    : noteForMe ? 'New note for you'
+    : 'Waiting on '+(turn==='manager' ? mgr : 'Blowers');
+  const todo = noteForMe ? 'Read the note from '+(review?mgr:'Blowers')+' and reply. '+next[1]+'.'
+    : mine ? (noteIn ? 'New note from '+(review?mgr:'Blowers')+' — ' : '')+next[0] : next[1];
+  return { cls:cls, mine:(mine||noteForMe), html:
+    '<div class="womove '+cls+'"><span class="wm_who">'+esc(who)+'</span>'+
+    '<span class="wm_do">'+esc(todo)+'</span>'+
+    '<span class="wm_stage muted">'+(order[s]?'Step '+order[s]+' of 6 · ':'')+'<b>'+esc(WO_STAGES[s]||'')+'</b></span></div>' };
+}
 function woStepsHtml(w){
   const s=woStage(w);
   const steps=[['submitted','Submitted'],['bid_scheduled','Bid visit'],['quoting','Quote'],
@@ -10864,7 +10912,7 @@ function woReqCardRender(){
   $('#q_reqtitle').innerHTML='Project request — '+esc(w.customer_name||'')+
     (w.department?' <span class="muted small">'+esc(w.department)+(w.project_no?' · #'+esc(w.project_no):'')+'</span>':'')+
     ' <span class="tag '+WO_STAGE_TAG[s]+'" style="margin-left:6px">'+esc(WO_STAGES[s])+'</span>';
-  body.innerHTML=woStepsHtml(w)+'<div class="q_reqcols">'+woDetailHtml(prLines(w))+'</div>'+
+  body.innerHTML=woMove(w, true).html+woStepsHtml(w)+'<div class="q_reqcols">'+woDetailHtml(prLines(w))+'</div>'+
     '<div class="prph" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>'+
     (w.offer ? '<div id="q_reqoffer" style="margin-top:10px"></div>' : '')+
     '<div class="woact" style="align-items:center"></div><div class="small muted" id="q_reqhint" style="margin-top:6px"></div>';
@@ -10970,10 +11018,7 @@ function woCard(w, review){
   const addr=[w.address_raw, w.city, w.zip].filter(Boolean).join(', ');
   let status='';
   if(isReq){
-    status='<span class="tag '+WO_STAGE_TAG[stage]+'">'+esc(WO_STAGES[stage])+'</span>'+
-      (turn!=='done' ? ' <span class="small muted">'+((turn==='manager')===(!review)
-          ? '← your move' : (turn==='manager' ? 'waiting on the manager' : 'with Blowers'))+'</span>' : '')+
-      (w.status==='closed' && w.close_reason ? ' <span class="small muted">'+esc(w.close_reason)+'</span>' : '');
+    status=(w.status==='closed' && w.close_reason ? '<span class="small muted">'+esc(w.close_reason)+'</span>' : '');
   }else if(w.status==='converted')
     status='<span class="tag g">'+(w.converted_to==='bid'
       ? (w.quote_id?'made into a bid, then quoted':'made into a bid') : 'made into a quote')+'</span>';
@@ -10995,7 +11040,10 @@ function woCard(w, review){
     ['Product', w.product||'Not specified'], ['Volume', w.yards!=null?w.yards+' yd':'Not known'],
     ['How soon', woTfLabel(w.timeframe)+(w.wanted_date?' · '+dfmt(w.wanted_date):'')],
     ['Notes', w.notes||'—']];
+  const mv = isReq ? woMove(w, review) : null;
+  if(mv && mv.mine) c.classList.add('mine');
   c.innerHTML=
+    (mv ? mv.html : '')+
     '<div class="woline" role="button" tabindex="0" aria-expanded="false" title="Click to open">'+
       '<div class="wohead"><div><span class="wochev">▸</span> <b>'+esc(w.customer_name||'(no name)')+'</b>'+
         (isReq
@@ -11005,7 +11053,7 @@ function woCard(w, review){
           : (contact?' <span class="small muted">'+esc(contact)+'</span>':''))+'</div>'+
         '<div class="small muted">'+esc(woWho(w))+' · '+esc(dfmt(String(w.created_at||'').slice(0,10)))+'</div></div>'+
       (addr?'<div class="small" style="margin-top:2px;padding-left:18px">'+esc(addr)+'</div>':'')+
-      '<div class="wofacts small" style="padding-left:18px">'+facts+'<span>'+status+'</span></div>'+
+      '<div class="wofacts small" style="padding-left:18px">'+facts+(status?'<span>'+status+'</span>':'')+'</div>'+
     '</div>'+
     '<div class="wobody hide">'+
       (isReq ? woStepsHtml(w) : '')+
@@ -11123,8 +11171,8 @@ async function renderWo(){
   try{ await loadPeople(); }catch(e){}
   WoSt.rows=rows;
   /* Grouped by whose move it is, so nothing gets lost: what needs THIS
-     person first, then what is in progress, what is waiting on the other
-     side, and what is finished. */
+     person first, then what is in progress and what is waiting on the other
+     side. */
   const byUrgency=(a,b)=>(woTfRank(a.timeframe)-woTfRank(b.timeframe)) ||
     String(a.created_at||'').localeCompare(String(b.created_at||''));
   const live=rows.filter(w=>woTurn(w)!=='done');
@@ -11132,7 +11180,6 @@ async function renderWo(){
   const rest=live.filter(w=>needs.indexOf(w)<0).sort(byUrgency);
   const mineInProgress = review ? rest.filter(w=>woTurn(w)==='blowers') : [];
   const otherSide = review ? rest.filter(w=>woTurn(w)==='manager') : rest;
-  const done=rows.filter(w=>woTurn(w)==='done').slice(0,40);
   $('#wo_count').textContent = needs.length ? '· '+needs.length+(review?' need you':' need your answer') : '';
   box.innerHTML='';
   const head=(t,n)=>{ const h=el('div','kv'); h.style.cssText='border:0;padding:4px 0 8px';
@@ -11150,7 +11197,9 @@ async function renderWo(){
     : (prUser ? 'Nothing needs your answer. Quotes sent back for your approval show here.' : 'Nothing waiting. Fill in the form to send one.'));
   section('In progress with Blowers', mineInProgress, '', true);
   section(review ? 'Waiting on the manager' : 'With Blowers', otherSide, '', true);
-  section('Finished — most recent', done, '', true);
+  /* No "Finished" list (per Taylor 2026-12-30): once a request is scheduled
+     or closed, or a work order is converted, it leaves this page — the job
+     itself lives on the calendar and under Saved quotes. */
 }
 /* The red count on the Work Orders tab: how many are waiting for review. */
 async function updateWoBadge(){
