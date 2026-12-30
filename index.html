@@ -519,7 +519,7 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
     <button data-view="prebook" class="hide">Pre-book<span class="tabdot hide" id="pbdot"></span></button>
     <button data-view="multi">Open Multi-Jobs</button>
     <button data-view="reports">Reports</button>
-    <button data-view="rates">Rate Card</button>
+    <button data-view="rates">Settings</button>
     <button data-view="sugg">Suggestions<span class="tabdot hide" id="suggdot"></span></button>
     <button data-view="settings" class="hide" id="settingstab">Settings</button>
   </nav>
@@ -1494,15 +1494,6 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
   <section id="view-rates" class="hide">
     <div class="grid" style="gap:16px">
       <div id="ratesadminnote"></div>
-      <div class="card"><h3>Data status <span class="muted small">what is actually in the database</span>
-        <button class="btn ghost sm" id="refreshcounts">Refresh</button></h3>
-        <div class="body scroll" id="datastatus"></div></div>
-      <div class="card"><h3>Calendar connection
-        <span class="muted small">auth, then the calendar itself</span>
-        <button class="btn ghost sm" id="calcheck">Check</button></h3>
-        <div class="body" id="calcheckout"><span class="muted small">Run this once after
-          deploying the Edge Function, before trusting it with a real booking. It walks
-          the whole chain and names the step that failed.</span></div></div>
       <div class="card"><h3>Truck capacity
         <span class="muted small">yards per load, from the placement-truck sheet</span></h3>
         <div class="body scroll" id="captable"></div></div>
@@ -1512,6 +1503,20 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
         <div class="card" style="flex:1"><h3>Markup by volume</h3><div class="body scroll" id="markuptable"></div></div>
         <div class="card" style="flex:1"><h3>Rates &amp; constants</h3><div class="body scroll" id="settingstable"></div></div>
       </div>
+      <!-- Not weights or rates: kept out of the way, closed by default. -->
+      <details id="sysstatus"><summary class="small muted" style="cursor:pointer;padding:4px 2px">System status — data counts and the calendar check</summary>
+        <div class="grid" style="gap:16px;margin-top:12px">
+      <div class="card"><h3>Data status <span class="muted small">what is actually in the database</span>
+        <button class="btn ghost sm" id="refreshcounts">Refresh</button></h3>
+        <div class="body scroll" id="datastatus"></div></div>
+      <div class="card"><h3>Calendar connection
+        <span class="muted small">auth, then the calendar itself</span>
+        <button class="btn ghost sm" id="calcheck">Check</button></h3>
+        <div class="body" id="calcheckout"><span class="muted small">Run this once after
+          deploying the Edge Function, before trusting it with a real booking. It walks
+          the whole chain and names the step that failed.</span></div></div>
+        </div>
+      </details>
     </div>
   </section>
 </main>
@@ -1914,7 +1919,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30d-card-quick-reference';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30e-settings-rates';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3840,7 +3845,7 @@ function show(v){
   if(typeof OfficePortal!=='undefined' && OfficePortal && v!=='cal') v='cal';
   if(WoPortal) v='wo';                       // work-order-only sign-ins never leave their tab
   settingsTabSync();
-  if(v==='settings' && !State.isAdmin) v='quote';   // Settings is for admins
+  if(v==='settings') v='rates';              // one combined tab (2026-12-30)
   /* Crew/driver boards are calendar-only — except the bid+calendar role,
      whose read-only board sits BESIDE its bid tabs. */
   if(typeof Cal!=='undefined' && Cal.crew && v!=='cal' &&
@@ -4946,7 +4951,7 @@ function recalc(){
   } else {
     $('#costwarn').innerHTML = (rc && rc.needs_cost)
       ? '<div class="note"><b>'+esc(rc.product)+'</b> has no 2026 cost yet, so this quote can\'t be priced. '+
-        'Set it on the Rate Card tab.</div>' : '';
+        'Set it on the Settings tab.</div>' : '';
   }
 
   $('#k_mat').innerHTML = 'Material <span class="small">'+(p.costPerYard!=null?money2(p.costPerYard)+'/yd × '+yards+' yd':'—')+'</span>';
@@ -5509,10 +5514,10 @@ function attachPicker(opts){
     if(State.indexErr)
       return 'The site list failed to load ('+
         (State.indexErr.status ? 'HTTP '+State.indexErr.status+' — ' : '')+
-        (State.indexErr.message||State.indexErr)+'). See Data status on the Rate Card tab.';
+        (State.indexErr.message||State.indexErr)+'). See System status on the Settings tab.';
     if(State.index && !State.index.length)
       return 'The site list loaded but has 0 rows — site_index is empty. '+
-        'See Data status on the Rate Card tab.';
+        'See System status on the Settings tab.';
     if(State.index)
       return 'Searched '+State.index.length.toLocaleString()+' job sites.';
     return 'Site list still loading — asked the server directly.';
@@ -8489,7 +8494,7 @@ async function calImportCard(){
   document.body.appendChild(wrap);
   if(DB.mode==='demo' || !GS.configured() || !State.token){
     shell('<div class="note bad" style="margin-top:10px">This needs the live app with the '+
-      'Google calendar connection (Rate Card → Check). Nothing to import in demo mode.</div>');
+      'Google calendar connection (Settings → System status → Check). Nothing to import in demo mode.</div>');
     return;
   }
   /* One 120-day busy call took forever (field report) — Apps Script cold
@@ -8567,7 +8572,7 @@ async function calImportCard(){
     '<label class="small" style="display:block;margin-top:12px">'+
     '<input type="checkbox" id="im_switch"> Switch the app to the <b>internal calendar</b> '+
     'right after the import (Google stops being consulted; switch back any time on the '+
-    'Rate Card tab note or with one SQL line)</label>'+
+    'Settings tab note or with one SQL line)</label>'+
     '<div class="row" style="margin-top:10px">'+
     '<button type="button" class="btn" id="im_go" style="background:var(--accent);'+
     'color:var(--accent-ink);flex:0 0 auto">Import</button>'+
@@ -11118,12 +11123,12 @@ async function woSendDialog(){
   if(!State.savedQuoteId){
     const rc9=currentRate();
     toast(!$('#q_product').value ? 'Pick the product first — there is no price to send yet.'
-      : (rc9&&rc9.needs_cost) ? 'Set a cost for '+rc9.product+' on the Rate Card first — there is no price to send yet.'
+      : (rc9&&rc9.needs_cost) ? 'Set a cost for '+rc9.product+' in Settings first — there is no price to send yet.'
       : 'Fill in the customer and product first — there is no price to send yet.', true); return; }
   let q=null; try{ q=await DB.getQuote(State.savedQuoteId); }catch(e){}
   if(!q){ toast('The saved quote was not found — save it again.', true); return; }
   const o=woOfferFromQuote(q, w);
-  if(!o){ toast('This product has no cost on the Rate Card, so there is no price to send.', true); return; }
+  if(!o){ toast('This product has no cost in Settings, so there is no price to send.', true); return; }
   // Truckloads come from the quote that is open on screen (the same count
   // the quote's own per-truckload line uses).
   try{ const L=projectLoads().loads||1; if(L>=2){ o.loads=L; o.per_load=Math.round(o.total/L*100)/100; } }catch(e){}
@@ -11799,7 +11804,10 @@ function prDeptLock(){
 /* ---- admins: the Settings tab (sign-ins and departments) ---- */
 function settingsTabSync(){
   const t=$('#settingstab'); if(!t) return;
-  t.classList.toggle('hide', !(State.isAdmin && !WoPortal));
+  /* Rate Card and Settings are ONE tab now, named Settings, and it shows
+     only the weights and rates (per Taylor 2026-12-30: sign-ins and
+     departments are managed elsewhere). The old tab stays hidden. */
+  t.classList.add('hide');
 }
 async function renderWoAdmin(){
   const card=$('#wo_admin'), box=$('#wo_adminlist'); if(!card||!box) return;
@@ -13351,7 +13359,7 @@ function renderSlotChips(){
          first slot;
      3. the soonest open slot.
    Capacities come from truck_capacity (the placement-truck sheet), read as
-   dry or winter/wet per the app_config toggle on the Rate Card tab. */
+   dry or winter/wet per the app_config toggle on the Settings tab. */
 const SLOT_RULES = {
   FIRST_START: '07:30',
   MON_17_START: '10:00',     // Truck #17's Monday first job
@@ -13739,7 +13747,7 @@ function calNoteHtml(d){
   if(!d.calErr) return '';
   const stale = /unknown action/i.test(d.calErr);
   return ' · <span class="tag w" title="'+esc(d.calErr)+'">⚠ app bookings only — '+
-    (stale ? 'the calendar script is an old version (paste + New version, see Rate Card → Check)'
+    (stale ? 'the calendar script is an old version (paste + New version, see Settings → System status → Check)'
            : 'calendar error: '+esc(String(d.calErr).slice(0,80)))+'</span>';
 }
 
@@ -13894,7 +13902,7 @@ async function renderSuggestions(){
     const bestKey = ranked.length ? ranked[0].crew.id : null;
     let html = '<div class="small" style="font-weight:600;margin-bottom:4px">Suggested slots '+
       '<span class="muted" style="font-weight:400">· '+d.mode+' capacities '+
-      '<span title="Change on the Rate Card tab">(Rate Card tab to switch)</span>'+
+      '<span title="Change on the Settings tab">(Settings tab to switch)</span>'+
       weekNote+calNoteHtml(d)+'</span></div>';
     if(!ranked.length){
       State.schedGhosts = [];
@@ -13956,7 +13964,7 @@ const renderSuggestionsDebounced = debounce(renderSuggestions, 400);
 
 /* Over-capacity warning for the slot the rep actually picked: same truck, same
    day, same product -- would this load exceed the sheet? */
-/* The dry/wet switch and the capacity sheet, on the Rate Card tab. Admins
+/* The dry/wet switch and the capacity sheet, on the Settings tab. Admins
    and RATE-CARD EDITORS (profiles.rates_editor — Ian, Mollie) flip the
    mode (sql/48 holds the matching app_config policy); everyone else sees
    it read-only. Every capacity check and slot suggestion follows it. */
@@ -14350,7 +14358,7 @@ async function saveQuote(status, opts){
         '<b>Manage deployments</b> → ✏️ on the active deployment → Version: '+
         '<b>New version</b> → Deploy. (💾 Save alone changes nothing live, and '+
         '<b>New deployment</b> makes a NEW /exec URL this app does not use.) '+
-        'Rate Card → Check must show '+SCRIPT_WANT+', then press '+
+        'Settings → System status → Check must show '+SCRIPT_WANT+', then press '+
         (status==='won'?'Schedule':'Hold')+' again.', true);
       return;
     }
@@ -14638,16 +14646,16 @@ async function saveQuote(status, opts){
             /* Field report: a stale deployment booked every slot of a
                two-truck layout on truck 1 — a silent double-booking. The
                script now echoes its version on every sync so the mismatch is
-               said HERE, on the confirmation, not only in Rate Card → Check. */
+               said HERE, on the confirmation, not only in Settings → System status → Check. */
             sync += ' ⚠ The deployed calendar script is an old version ('+
                     (r.version || 'pre-versioning')+' — this app needs '+SCRIPT_WANT+
                     '), so multi-truck and multi-day layouts can land on the WRONG '+
                     'truck. Paste the latest script, Manage deployments → ✏️ → New '+
-                    'version, then re-save this booking. Rate Card → Check confirms.';
+                    'version, then re-save this booking. Settings → System status → Check confirms.';
           }else if(r && Number(r.loads) !== localLoads){
             sync += ' ⚠ The calendar script counted '+r.loads+' loads; this quote is '+
                     localLoads+'. Its deployment is stale or it could not read '+
-                    'truck_capacity — Rate Card → Check.';
+                    'truck_capacity — Settings → System status → Check.';
           }
         }catch(e){ sync = ' Calendar not updated: '+e.message; }
       }
@@ -16831,7 +16839,7 @@ async function pbReoptimize(){
     '<div class="small" style="margin-top:10px"><b>'+inp.movable.length+'</b> open offers get a new slot. Staying exactly where they are: <b>'+
     inp.fixed.filter(r=>r.status==='reserved').length+'</b> reservations, <b>'+
     inp.fixed.filter(r=>r.status==='callback').length+'</b> call-backs (a slot was discussed), <b>'+inp.real+
-    '</b> real bookings. Removed, declined and ask-first rows (no job yet) are left out. Capacities: the Rate Card’s DRY yards, live.</div>'+
+    '</b> real bookings. Removed, declined and ask-first rows (no job yet) are left out. Capacities: the DRY yards from Settings, live.</div>'+
     '<div id="ro_msg"></div>'+
     '<div class="row" style="margin-top:12px">'+
     '<button type="button" class="btn" id="ro_apply" style="background:var(--good);flex:0 0 auto">Apply the new schedule</button>'+
