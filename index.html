@@ -318,6 +318,8 @@ body.womode #boot{display:none}
 .womove.theirs .wm_who{background:var(--line);color:var(--ink)}
 .womove.theirs .wm_do{color:var(--muted);font-weight:500}
 .womove.done{background:var(--accent-soft)}
+.womove.bad{background:var(--danger-soft)}
+.womove.bad .wm_who{background:var(--danger);color:var(--bg)}
 .womove.done .wm_who{background:var(--accent);color:var(--accent-ink)}
 .wocard.mine{border-color:var(--warn);border-left:5px solid var(--warn)}
 #q_reqcard .womove{border:1px solid var(--line);border-radius:8px;margin:0 0 10px}
@@ -1909,7 +1911,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30b-scheduled-list';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30c-three-groups-cancel';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10620,6 +10622,52 @@ async function woClose(w){
   catch(e){ toast(e.message, true); return; }
   renderWo(); updateWoBadge();
 }
+/* Blowers cancels a project request (per Taylor 2026-12-30: Ian may bid a
+   job and decide it is not one we want). A reason is required — the manager
+   sees it. Anything this request put on the calendar comes off: a bid visit
+   still ahead, and a hold on its quote. The bid and the quote themselves
+   are kept (the quote goes back to an unscheduled draft). */
+async function woCancelDialog(w){
+  let q=null; if(w.quote_id){ try{ q=await DB.getQuote(w.quote_id); }catch(e){} }
+  const bw=woBidWhen(w), bidOn=!!(w.bid_id && bw && !bw.passed);
+  const qOn=!!(q && (q.status==='sent'||q.status==='won') && q.scheduled_date);
+  const wrap=el('div'); wrap.id='wocancel';
+  wrap.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:150;display:flex;align-items:center;justify-content:center;padding:16px';
+  wrap.innerHTML='<div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:520px;width:100%;max-height:88vh;overflow:auto;padding:16px">'+
+    '<b style="font-size:18px">Cancel this request?</b>'+
+    '<div class="small muted" style="margin:2px 0 10px">'+esc(w.customer_name||'')+(w.department?' · '+esc(w.department):'')+' — from '+esc(woWho(w))+'</div>'+
+    '<div class="small">'+esc(woWho(w))+' will see it as <b>Cancelled by Blowers</b> with your reason.'+
+      (bidOn ? '<br>• The bid visit on '+esc(bw.label)+' comes off the calendar.' : '')+
+      (qOn ? '<br>• The '+(q.status==='won'?'scheduled job':'hold')+' on '+esc(dfmt(q.scheduled_date))+' comes off the calendar; the quote is kept as a draft.' : '')+
+    '</div>'+
+    '<label class="f" style="margin-top:12px">Reason <span class="small muted">required — the manager reads this</span></label>'+
+    '<textarea id="wocancel_why" rows="3" placeholder="Why we are not doing this job"></textarea>'+
+    '<div class="woact"><button type="button" class="btn" id="wocancel_go" style="background:var(--danger);color:#fff">Cancel the request</button>'+
+    '<button type="button" class="btn ghost" id="wocancel_x">Keep it</button></div><div id="wocancel_err"></div></div>';
+  document.body.appendChild(wrap);
+  const close=()=>wrap.remove();
+  wrap.addEventListener('click', e=>{ if(e.target===wrap) close(); });
+  wrap.querySelector('#wocancel_x').onclick=close;
+  try{ wrap.querySelector('#wocancel_why').focus(); }catch(e){}
+  wrap.querySelector('#wocancel_go').onclick=async()=>{
+    const why=wrap.querySelector('#wocancel_why').value.trim(), err=wrap.querySelector('#wocancel_err');
+    if(!why){ err.innerHTML='<div class="note bad">Write the reason first — the manager needs to know why.</div>'; return; }
+    const go=wrap.querySelector('#wocancel_go'); go.disabled=true;
+    try{
+      if(bidOn) await DB.patchBid(w.bid_id, {scheduled_date:null, scheduled_time:null, crew_id:null, scheduled_hours:null});
+      if(qOn) await DB.patchQuote(q.id, { tbd:true, status:'draft',
+        scheduled_date:null, crew_id:null, crew2_id:null, scheduled_time:null,
+        scheduled_hours:null, scheduled_time2:null, scheduled_date2:null,
+        calendar_event_id:null, calendar_id:null, calendar_event_id2:null, scheduled_at:null, slots:null });
+      let cur=null; try{ cur=await DB.getWorkOrder(w.id); }catch(e){}
+      await DB.saveWorkOrder(woStamp({ status:'closed', close_reason:why, last_note_by:'blowers',
+        log:(Array.isArray((cur||w).log)?(cur||w).log:[]).concat([woLogEntry('closed','Request cancelled by Blowers. '+why)]) }), w.id);
+      close(); try{ bustCalCache(); }catch(e){}
+      toast('Request cancelled. '+woWho(w)+' will see it with your reason.', false);
+      await renderWo(); updateWoBadge();
+    }catch(e){ err.innerHTML='<div class="note bad">'+esc(e.message||'Not cancelled.')+'</div>'; go.disabled=false; }
+  };
+}
 async function woReopen(w){
   try{ await DB.saveWorkOrder(w.kind==='project_request'
       ? { status:(w.bid_id||w.quote_id)?'converted':'new', close_reason:null,
@@ -10639,7 +10687,7 @@ async function woReopen(w){
    quote that is on HOLD turns it into a sold, scheduled job. */
 const WO_STAGES={ submitted:'Submitted', bid_scheduled:'Bid visit scheduled', quoting:'Quote in progress',
   sent_for_approval:'Quote sent for approval', approved:'Approved — needs a date',
-  denied:'Denied', scheduled:'Approved and scheduled', closed:'Closed' };
+  denied:'Denied', scheduled:'Approved and scheduled', closed:'Cancelled' };
 const WO_STAGE_TAG={ submitted:'w', bid_scheduled:'', quoting:'', sent_for_approval:'w',
   approved:'g', denied:'d', scheduled:'g', closed:'d' };
 function woStage(w){
@@ -10654,20 +10702,46 @@ function woTurn(w){
   const s=woStage(w);
   return (s==='scheduled'||s==='closed') ? 'done' : s==='sent_for_approval' ? 'manager' : 'blowers';
 }
-/* needs a reviewer's attention NOW (the red count): new, answered, or a note from the manager */
+/* The bid visit (sql/67 keeps bid_date/time/hours on the request in step
+   with the bid). "Passed" = the visit's time slot is over; a visit with no
+   time passes at the end of its day; one with no date counts as passed. */
+function woBidWhen(w){
+  if(!w.bid_date) return null;
+  const d=String(w.bid_date).slice(0,10), t=w.bid_time?String(w.bid_time).slice(0,5):null;
+  let label=dfmt(d);
+  try{ const dd=new Date(d+'T12:00:00'); if(!isNaN(dd)) label=dd.toLocaleDateString(undefined,{weekday:'short'})+', '+label; }catch(e){}
+  if(t){ try{ label+=' at '+fmtMin(toMin(t)); }catch(e){} }
+  let passed;
+  if(t){ const end=new Date(d+'T'+t+':00'); end.setMinutes(end.getMinutes()+Math.round((Number(w.bid_hours)||1)*60)); passed=new Date()>end; }
+  else passed = d < calFmt(new Date());
+  return {date:d, label:label, passed:passed};
+}
+function woBidUpcoming(w){ const b=woBidWhen(w); return !!(b && !b.passed); }
+/* Needs Ian NOW (the red count, and the "Needs you" group) — per Taylor
+   2026-12-30: every new request and every update that takes an action from
+   Blowers. A bid visit that is still ahead, and a quote waiting on the
+   manager, are "In progress"; the bid comes BACK here once the visit has
+   passed, to create the quote. */
 function woNeedsBlowers(w){
   if(w.kind!=='project_request') return w.status==='new';
   const s=woStage(w);
-  if(s==='submitted'||s==='approved'||s==='denied') return true;
-  return woTurn(w)!=='done' && w.last_note_by==='manager';
+  if(s==='closed' || s==='scheduled') return false;
+  if(w.last_note_by==='manager' && Array.isArray(w.log) && w.log.length && w.log[w.log.length-1].kind==='note') return true;
+  if(s==='sent_for_approval') return false;
+  if(s==='bid_scheduled') return !woBidUpcoming(w);
+  return true;                       // submitted, quoting, approved, denied
 }
 function woNeedsManager(w){
   if(w.kind!=='project_request') return false;
   return woStage(w)==='sent_for_approval' || (woTurn(w)!=='done' && w.last_note_by==='blowers' &&
     Array.isArray(w.log) && w.log.length && w.log[w.log.length-1].kind==='note');
 }
-/* The one-glance banner: whose move it is, what they do next, which stage.
-   `review` = the reader is Blowers (Ian); otherwise the requesting manager. */
+/* Cancelled by Blowers: the manager keeps seeing it, with the reason, for two weeks. */
+function woCancelledRecent(w){
+  if(w.kind!=='project_request' || w.status!=='closed') return false;
+  const at=new Date(w.reviewed_at||w.updated_at||w.created_at);
+  return isNaN(at) || (Date.now()-at.getTime()) < 14*86400000;
+}
 /* When a scheduled request's job is on the calendar (sql/66; older rows
    fall back to the held date that was approved). */
 function woSchedWhen(w){
@@ -10704,7 +10778,26 @@ function woMove(w, review){
   const cls = turn==='done' ? 'done' : (mine||noteForMe) ? 'mine' : 'theirs';
   const sw = s==='scheduled' ? woSchedWhen(w) : null;
   if(sw){ next[0]=next[1]='On the calendar for '+sw.label+' — nothing left to do'; }
-  const who = turn==='done' ? (s==='closed'?'Closed':'Scheduled')
+  const bw = s==='bid_scheduled' ? woBidWhen(w) : null;
+  if(s==='bid_scheduled'){
+    if(bw && !bw.passed){ next[0]='Bid visit '+bw.label+' — comes back to Needs you after the visit, to create the quote';
+                          next[1]='Blowers has a bid visit '+bw.label+', then builds the quote'; }
+    else { next[0]=(bw?'The bid visit was '+bw.label:'The bid visit is done')+' — create the quote';
+           next[1]='Blowers has done the bid visit and is building the quote'; }
+  }
+  if(s==='closed'){ next[0]=next[1]='Cancelled by Blowers'+(w.close_reason?' — '+w.close_reason:''); }
+  if(review && bw && !bw.passed && !(Array.isArray(w.log)&&w.log.length&&w.log[w.log.length-1].kind==='note'&&w.last_note_by==='manager')){
+    return { cls:'theirs', mine:false, html:
+      '<div class="womove theirs"><span class="wm_who">Bid visit scheduled</span>'+
+      '<span class="wm_do">'+esc(next[0])+'</span>'+
+      '<span class="wm_stage muted">Step 2 of 6 · <b>'+esc(WO_STAGES[s])+'</b></span></div>' };
+  }
+  if(s==='closed'){
+    return { cls:'bad', mine:false, html:
+      '<div class="womove bad"><span class="wm_who">Cancelled</span><span class="wm_do">'+esc(next[0])+'</span>'+
+      '<span class="wm_stage muted"><b>Cancelled</b></span></div>' };
+  }
+  const who = turn==='done' ? 'Scheduled'
     : mine ? 'Your move'
     : noteForMe ? 'New note for you'
     : 'Waiting on '+(turn==='manager' ? mgr : 'Blowers');
@@ -10844,6 +10937,7 @@ async function woScheduleBid(w){
   if(DB.mode!=='demo' && !b) throw new Error('The bid was not saved.');
   const when=dfmt(payload.scheduled_date)+(payload.scheduled_time?' at '+fmtMin(toMin(payload.scheduled_time)):'');
   await DB.saveWorkOrder(woStamp({status:'converted', converted_to:'bid', bid_id:b.id, stage:'bid_scheduled',
+    bid_date:payload.scheduled_date, bid_time:payload.scheduled_time, bid_hours:payload.scheduled_hours,
     last_note_by:'blowers',
     log:(Array.isArray(w.log)?w.log:[]).concat([woLogEntry('bid', 'Bid visit scheduled for '+when+'.')])}), w.id);
   try{ bustCalCache(); bidReminders().catch(()=>{}); }catch(e){}
@@ -11125,7 +11219,7 @@ function woCard(w, review){
         (stage==='approved'||stage==='denied') ? solid('var(--good)') : '');
       if(stage!=='closed' && stage!=='scheduled'){
         mk(act2,'Update the request details', link, async()=>woEdit(w), 'wolink');
-        mk(act2,'Close this request', link, ()=>woClose(w), 'wolink');
+        mk(act,'Cancel request', 'color:var(--danger);border-color:var(--danger);margin-left:auto', ()=>woCancelDialog(w), 'btn ghost');
       }else if(stage==='closed') mk(act2,'Reopen', link, ()=>woReopen(w), 'wolink');
     }else{
       if(stage==='sent_for_approval'){
@@ -11195,15 +11289,18 @@ async function renderWo(){
      side. */
   const byUrgency=(a,b)=>(woTfRank(a.timeframe)-woTfRank(b.timeframe)) ||
     String(a.created_at||'').localeCompare(String(b.created_at||''));
+  /* Three groups (per Taylor 2026-12-30):
+       1. Needs you      — every new request and every update that takes an action
+       2. In progress    — a bid visit still ahead, or a quote waiting on the manager
+       3. Scheduled jobs — scheduled internal jobs, until the job's day has passed
+     A bid visit moves back up to "Needs you" once it has passed. */
   const live=rows.filter(w=>woTurn(w)!=='done');
   const needs=live.filter(review ? woNeedsBlowers : woNeedsManager).sort(byUrgency);
   const rest=live.filter(w=>needs.indexOf(w)<0).sort(byUrgency);
-  const mineInProgress = review ? rest.filter(w=>woTurn(w)==='blowers') : [];
-  const otherSide = review ? rest.filter(w=>woTurn(w)==='manager') : rest;
   $('#wo_count').textContent = needs.length ? '· '+needs.length+(review?' need you':' need your answer') : '';
   box.innerHTML='';
   const head=(t,n)=>{ const h=el('div','kv'); h.style.cssText='border:0;padding:4px 0 8px';
-    h.innerHTML='<span class="k" style="font-weight:600;color:var(--ink)">'+esc(t)+
+    h.innerHTML='<span class="k" style="font-weight:700;font-size:15px;color:var(--ink)">'+esc(t)+
       ' <span class="tag">'+n+'</span></span>'; return h; };
   const section=(title, list, emptyText, pad)=>{
     if(!list.length && !emptyText) return;
@@ -11213,16 +11310,13 @@ async function renderWo(){
     list.forEach(w=>box.appendChild(woCard(w, review)));
   };
   section(review ? 'Needs you' : 'Needs your answer', needs, review
-    ? 'Nothing needs you right now — new work orders, new requests and manager answers land here.'
+    ? 'Nothing needs you right now — new work orders, new requests, manager answers and finished bid visits land here.'
     : (prUser ? 'Nothing needs your answer. Quotes sent back for your approval show here.' : 'Nothing waiting. Fill in the form to send one.'));
-  section('In progress with Blowers', mineInProgress, '', true);
-  section(review ? 'Waiting on the manager' : 'With Blowers', otherSide, '', true);
-  /* No "Finished" list (per Taylor 2026-12-30), but internal jobs that are
-     scheduled stay here under Scheduled until the job's day has passed.
-     Closed requests and converted work orders leave the page. */
+  if(!review) section('Cancelled by Blowers', rows.filter(woCancelledRecent), '', true);
+  section('In progress', rest, review ? 'Nothing in progress — scheduled bid visits and quotes waiting on a manager show here.' : '', true);
   const sched=rows.filter(woIsScheduledOpen).sort((a,b)=>
     String((woSchedWhen(a)||{}).date||'9999').localeCompare(String((woSchedWhen(b)||{}).date||'9999')));
-  section('Scheduled', sched, '', true);
+  section('Scheduled jobs', sched, review ? 'No internal jobs on the calendar.' : '', true);
 }
 /* The red count on the Work Orders tab: how many are waiting for review. */
 async function updateWoBadge(){
