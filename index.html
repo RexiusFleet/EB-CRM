@@ -331,6 +331,9 @@ body.womode #boot{display:none}
 .wostep.now{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:600}
 .wostep.bad{color:#fff;background:var(--danger);border-color:var(--danger);font-weight:600}
 .wostep.skip{opacity:.45;text-decoration:line-through}
+.wostep.pend{border-style:dashed;color:var(--warn);border-color:var(--warn)}
+.wokey{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:8px;padding-left:18px}
+.wokeychip{border:1px solid var(--line);border-left-width:4px;border-radius:6px;padding:3px 9px;background:var(--panel)}
 .wostepsep{color:var(--muted)}
 .wosub{margin:14px 0 4px;font-family:var(--disp);font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);font-weight:600}
 .woofferbox{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;background:var(--panel-2);margin-bottom:4px}
@@ -1911,7 +1914,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30c-three-groups-cancel';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30d-card-quick-reference';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -10763,7 +10766,7 @@ function woMove(w, review){
   const s=woStage(w), turn=woTurn(w), mgr=woWho(w)||'the manager';
   const order={submitted:1,bid_scheduled:2,quoting:3,sent_for_approval:4,approved:5,denied:5,scheduled:6};
   const next={
-    submitted:        ['Schedule a bid visit or create a quote', 'Blowers will schedule a bid visit or build the quote'],
+    submitted:        ['Create a quote — or schedule a bid visit first if it needs one', 'Blowers will build the quote (with a bid visit first if needed)'],
     bid_scheduled:    ['Do the bid visit, then create the quote', 'Blowers has a bid visit scheduled, then builds the quote'],
     quoting:          ['Finish the quote and send it to the manager', 'Blowers is building the quote'],
     sent_for_approval:['Approve or deny the quote', mgr+' needs to approve or deny the quote'],
@@ -10790,7 +10793,7 @@ function woMove(w, review){
     return { cls:'theirs', mine:false, html:
       '<div class="womove theirs"><span class="wm_who">Bid visit scheduled</span>'+
       '<span class="wm_do">'+esc(next[0])+'</span>'+
-      '<span class="wm_stage muted">Step 2 of 6 · <b>'+esc(WO_STAGES[s])+'</b></span></div>' };
+      '<span class="wm_stage muted"><b>'+esc(WO_STAGES[s])+'</b></span></div>' };
   }
   if(s==='closed'){
     return { cls:'bad', mine:false, html:
@@ -10806,20 +10809,71 @@ function woMove(w, review){
   return { cls:cls, mine:(mine||noteForMe), html:
     '<div class="womove '+cls+'"><span class="wm_who">'+esc(who)+'</span>'+
     '<span class="wm_do">'+esc(todo)+'</span>'+
-    '<span class="wm_stage muted">'+(order[s]?'Step '+order[s]+' of 6 · ':'')+'<b>'+esc(WO_STAGES[s]||'')+'</b></span></div>' };
+    '<span class="wm_stage muted"><b>'+esc(WO_STAGES[s]||'')+'</b></span></div>' };
 }
+/* The step strip. A bid visit is OPTIONAL (per Taylor 2026-12-30: "only a
+   step if Ian deems it necessary") — it only appears when one was scheduled,
+   and it is only ticked once the visit's time has actually passed; starting
+   the quote early does not mark the bid visit done. */
 function woStepsHtml(w){
   const s=woStage(w);
-  const steps=[['submitted','Submitted'],['bid_scheduled','Bid visit'],['quoting','Quote'],
-    ['sent_for_approval','Sent for approval'],['approved', s==='denied'?'Denied':'Approved'],['scheduled','Scheduled']];
-  const order={submitted:0,bid_scheduled:1,quoting:2,sent_for_approval:3,approved:4,denied:4,scheduled:5,closed:-1};
-  const at=order[s];
+  const steps=[['submitted','Submitted']];
+  if(w.bid_id) steps.push(['bid_scheduled','Bid visit']);
+  steps.push(['quoting','Quote'],['sent_for_approval','Sent for approval'],
+    ['approved', s==='denied'?'Denied':'Approved'],['scheduled','Scheduled']);
+  const key = s==='denied' ? 'approved' : s;
+  let at=steps.findIndex(x=>x[0]===key);
+  if(at<0 && s==='bid_scheduled') at=1;
+  const bw=woBidWhen(w);
   return '<div class="wosteps">'+steps.map((x,i)=>{
-    const skipped = i===1 && !w.bid_id && at>1;                 // went straight to a quote
-    const cls = s==='closed' ? '' : skipped ? 'skip' : i<at ? 'done' : i===at ? (s==='denied'?'bad':'now') : '';
-    return '<span class="wostep '+cls+'">'+(i<at&&!skipped?'✓ ':'')+esc(x[1])+'</span>';
+    if(x[0]==='bid_scheduled'){
+      const short=bw ? ' '+bw.label : '';
+      if(s==='closed') return '<span class="wostep">Bid visit'+esc(short)+'</span>';
+      if(bw && !bw.passed) return '<span class="wostep '+(i===at?'now':'pend')+'">Bid visit'+esc(short)+'</span>';
+      if(bw) return '<span class="wostep '+(i===at?'now':'done')+'">'+(i===at?'':'✓ ')+'Bid visit'+esc(short)+'</span>';
+      return '<span class="wostep '+(i===at?'now':'pend')+'">Bid visit — not on the calendar</span>';
+    }
+    const cls = s==='closed' ? '' : i<at ? 'done' : i===at ? (s==='denied'?'bad':'now') : '';
+    return '<span class="wostep '+cls+'">'+(i<at&&s!=='closed'?'✓ ':'')+esc(x[1])+'</span>';
   }).join('<span class="wostepsep">›</span>')+
-  (s==='closed' ? '<span class="tag d" style="margin-left:8px">closed</span>' : '')+'</div>';
+  (s==='closed' ? '<span class="tag d" style="margin-left:8px">cancelled</span>' : '')+'</div>';
+}
+/* A hold the request's quote has on the calendar (sql/68; before that, the
+   hold that was sent to the manager). */
+function woHoldWhen(w){
+  const s=woStage(w); if(s==='closed' || s==='scheduled') return null;
+  let d=w.hold_date, t=w.hold_time;
+  if(!d && s==='sent_for_approval' && w.offer && w.offer.hold){ d=w.offer.date; t=w.offer.time; }
+  if(!d) return null;
+  d=String(d).slice(0,10);
+  let label=dfmt(d);
+  try{ const dd=new Date(d+'T12:00:00'); if(!isNaN(dd)) label=dd.toLocaleDateString(undefined,{weekday:'short'})+', '+label; }catch(e){}
+  if(t){ try{ label+=' at '+fmtMin(toMin(String(t).slice(0,5))); }catch(e){} }
+  return {date:d, label:label};
+}
+/* The quick-reference row on the card: bid visit, hold, the manager's
+   answer, and the latest note — so the card reads without opening it. */
+function woKeyHtml(w){
+  const s=woStage(w), out=[];
+  const chip=(icon,label,val,col)=>'<span class="wokeychip" style="border-color:'+col+'"><span style="color:'+col+';font-weight:700">'+icon+' '+esc(label)+'</span> '+esc(val)+'</span>';
+  const bw=woBidWhen(w);
+  if(w.bid_id && s!=='closed'){
+    if(bw) out.push(chip('📌', bw.passed?'Bid visit was':'Bid visit', bw.label, 'var(--warn)'));
+    else out.push(chip('📌','Bid started','not on the calendar','var(--muted)'));
+  }
+  const hw=woHoldWhen(w);
+  if(hw) out.push(chip('📅','Hold on the calendar', hw.label, 'var(--thisq)'));
+  const sw=s==='scheduled' ? woSchedWhen(w) : null;
+  if(sw) out.push(chip('✅','Scheduled', sw.label, 'var(--good)'));
+  if(w.offer && w.offer.total!=null && (s==='sent_for_approval'||s==='approved'||s==='denied'||s==='scheduled'))
+    out.push(chip('💲','Quote', money0(w.offer.total), 'var(--muted)'));
+  if((s==='denied'||s==='approved') && w.decision_note)
+    out.push(chip('💬', s==='denied'?'Denied':'Approved', '“'+w.decision_note+'”', s==='denied'?'var(--danger)':'var(--good)'));
+  const log=Array.isArray(w.log)?w.log:[];
+  for(let i=log.length-1;i>=0;i--){ if(log[i].kind==='note'){
+      const t9=String(log[i].text||''); out.push(chip('💬','Note from '+(log[i].by||(log[i].side==='manager'?'the manager':'Blowers')),
+        '“'+(t9.length>140?t9.slice(0,137)+'…':t9)+'”', 'var(--muted)')); break; } }
+  return out.length ? '<div class="wokey small">'+out.join('')+'</div>' : '';
 }
 function woLogEntry(kind, text){
   return { at:new Date().toISOString(), side:'blowers', kind:kind, text:text,
@@ -11168,6 +11222,7 @@ function woCard(w, review){
         '<div class="small muted">'+esc(woWho(w))+' · '+esc(dfmt(String(w.created_at||'').slice(0,10)))+'</div></div>'+
       (addr?'<div class="small" style="margin-top:2px;padding-left:18px">'+esc(addr)+'</div>':'')+
       '<div class="wofacts small" style="padding-left:18px">'+facts+(status?'<span>'+status+'</span>':'')+'</div>'+
+      (isReq ? woKeyHtml(w) : '')+
     '</div>'+
     '<div class="wobody hide">'+
       (isReq ? woStepsHtml(w) : '')+
@@ -14524,6 +14579,9 @@ async function saveQuote(status, opts){
              keeps it in step when the job is moved on the calendar. */
           patch.scheduled_date = booked ? saved.scheduled_date : null;
           patch.scheduled_time = booked ? (saved.scheduled_time||null) : null;
+          { const held = status==='sent' && !!saved.scheduled_date;          // sql/68
+            patch.hold_date = held ? saved.scheduled_date : null;
+            patch.hold_time = held ? (saved.scheduled_time||null) : null; }
         }
         const sv=await DB.saveWorkOrder(patch, State.fromWoId);
         if(w9) State.fromWo = sv || Object.assign({}, w9, patch);
