@@ -1909,7 +1909,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30a-whose-move';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30b-scheduled-list';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -2504,7 +2504,8 @@ const DemoDB = {
     let sold=false;
     if(approve && w.offer && w.offer.hold && w.quote_id){
       const q=(this._quotes||[]).find(x=>String(x.id)===String(w.quote_id));
-      if(q && q.status==='sent' && q.scheduled_date){ q.status='won'; sold=true; }
+      if(q && q.status==='sent' && q.scheduled_date){ q.status='won'; sold=true;
+        w.scheduled_date=q.scheduled_date; w.scheduled_time=q.scheduled_time||null; }
     }
     const mine=State.user && String(State.user.id)===String(w.created_by);
     Object.assign(w, {stage:approve?(sold?'scheduled':'approved'):'denied', decision:approve?'approved':'denied',
@@ -10667,6 +10668,23 @@ function woNeedsManager(w){
 }
 /* The one-glance banner: whose move it is, what they do next, which stage.
    `review` = the reader is Blowers (Ian); otherwise the requesting manager. */
+/* When a scheduled request's job is on the calendar (sql/66; older rows
+   fall back to the held date that was approved). */
+function woSchedWhen(w){
+  const d=w.scheduled_date || (w.offer && w.offer.date) || null;
+  if(!d) return null;
+  const t=w.scheduled_date ? w.scheduled_time : (w.offer && w.offer.time);
+  let label=dfmt(d);
+  try{ const dd=new Date(d+'T12:00:00'); if(!isNaN(dd)) label=dd.toLocaleDateString(undefined,{weekday:'short'})+', '+label; }catch(e){}
+  if(t){ try{ label+=' at '+fmtMin(toMin(String(t).slice(0,5))); }catch(e){} }
+  return {date:String(d).slice(0,10), label:label};
+}
+/* Stays under Scheduled until the job's day has passed (per Taylor 2026-12-30). */
+function woIsScheduledOpen(w){
+  if(woStage(w)!=='scheduled') return false;
+  const sw=woSchedWhen(w);
+  return !sw || sw.date >= calFmt(new Date());
+}
 function woMove(w, review){
   const s=woStage(w), turn=woTurn(w), mgr=woWho(w)||'the manager';
   const order={submitted:1,bid_scheduled:2,quoting:3,sent_for_approval:4,approved:5,denied:5,scheduled:6};
@@ -10684,7 +10702,9 @@ function woMove(w, review){
   const noteIn = turn!=='done' && lastNote && w.last_note_by===(review?'manager':'blowers');
   const noteForMe = noteIn && !mine;
   const cls = turn==='done' ? 'done' : (mine||noteForMe) ? 'mine' : 'theirs';
-  const who = turn==='done' ? (s==='closed'?'Closed':'Done')
+  const sw = s==='scheduled' ? woSchedWhen(w) : null;
+  if(sw){ next[0]=next[1]='On the calendar for '+sw.label+' — nothing left to do'; }
+  const who = turn==='done' ? (s==='closed'?'Closed':'Scheduled')
     : mine ? 'Your move'
     : noteForMe ? 'New note for you'
     : 'Waiting on '+(turn==='manager' ? mgr : 'Blowers');
@@ -11197,9 +11217,12 @@ async function renderWo(){
     : (prUser ? 'Nothing needs your answer. Quotes sent back for your approval show here.' : 'Nothing waiting. Fill in the form to send one.'));
   section('In progress with Blowers', mineInProgress, '', true);
   section(review ? 'Waiting on the manager' : 'With Blowers', otherSide, '', true);
-  /* No "Finished" list (per Taylor 2026-12-30): once a request is scheduled
-     or closed, or a work order is converted, it leaves this page — the job
-     itself lives on the calendar and under Saved quotes. */
+  /* No "Finished" list (per Taylor 2026-12-30), but internal jobs that are
+     scheduled stay here under Scheduled until the job's day has passed.
+     Closed requests and converted work orders leave the page. */
+  const sched=rows.filter(woIsScheduledOpen).sort((a,b)=>
+    String((woSchedWhen(a)||{}).date||'9999').localeCompare(String((woSchedWhen(b)||{}).date||'9999')));
+  section('Scheduled', sched, '', true);
 }
 /* The red count on the Work Orders tab: how many are waiting for review. */
 async function updateWoBadge(){
@@ -14402,6 +14425,11 @@ async function saveQuote(status, opts){
           else if(cur==='submitted' || cur==='bid_scheduled'){ patch.stage='quoting';
             log.push(woLogEntry('quote','Quote started.')); }
           if(log.length!==n0) patch.log=log;
+          /* sql/66: the request carries the job's date so the manager (who
+             cannot read quotes) sees it under Scheduled. The database also
+             keeps it in step when the job is moved on the calendar. */
+          patch.scheduled_date = booked ? saved.scheduled_date : null;
+          patch.scheduled_time = booked ? (saved.scheduled_time||null) : null;
         }
         const sv=await DB.saveWorkOrder(patch, State.fromWoId);
         if(w9) State.fromWo = sv || Object.assign({}, w9, patch);
