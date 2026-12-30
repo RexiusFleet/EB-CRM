@@ -671,6 +671,24 @@ dialog::backdrop{background:rgba(10,14,9,.55)}
                   <option value="fill">Fill up — no set depth</option>
                 </select></div>
             </div>
+            <!-- Truckloads (per Taylor 2026-12-30): what the product carries
+                 dry and wet, the max volume per load the rep allows, the
+                 recommended number of loads, and the number the rep ENTERS —
+                 that number drives drive time, loading time and every cost
+                 that follows from them. -->
+            <div class="hrbox" id="loadbox">
+              <div class="top" style="align-items:baseline"><span class="lbl">Truckloads</span>
+                <span class="small muted" id="lb_caps">Pick a product to see what a truck carries.</span></div>
+              <div class="row" style="margin-top:8px;align-items:flex-end">
+                <div><label class="f">Max volume per truckload <span class="small muted">yd</span></label>
+                  <input type="number" id="q_loadcap" class="mono num" step="0.5" min="0"></div>
+                <div><label class="f">Recommended truckloads</label>
+                  <div id="lb_rec" class="mono" style="font-size:20px;font-weight:700;padding:6px 0">—</div></div>
+                <div><label class="f">Truckloads <span class="small muted">drives the math</span></label>
+                  <input type="number" id="q_loads" class="mono num" step="1" min="1"></div>
+              </div>
+              <div class="small muted" id="lb_note" style="margin-top:6px"></div>
+            </div>
             <!-- Quick area calculator (per Taylor 2026-11-20): phone-call
                  math — L × W or a straight square footage per area, volume
                  suggested at the quote's depth, one tap into Yards; the
@@ -1919,7 +1937,7 @@ const YARDS = [
   {name:'Hwy 99 retail', addr:'150 Hwy 99, Eugene, OR'}
 ];
 
-const BUILD = '2026-12-30g-drive-follows-loads';   // shown in the header; check it after deploying
+const BUILD = '2026-12-30h-truckloads-entered';   // shown in the header; check it after deploying
 const SCRIPT_WANT = '2026-11-26-suggestmail';  // the deployed script version this app needs
 const CONFIG = {
   SUPABASE_URL:      'https://jmvciokrclgtsnlrtvwg.supabase.co',
@@ -3980,16 +3998,66 @@ let autoFill = {drive:true, blow:true, prep:true};   // stop overwriting once th
    truck's capacity for the product -- or the LARGEST active truck's when none
    is picked yet -- in the current dry/wet mode. 1 when the capacity table has
    not loaded or has no row for the product. */
-function projectLoads(){
-  const product=$('#q_product').value, yards=parseFloat($('#q_yards').value)||0;
-  if(!product || !yards || !suggData.capMap) return {loads:1, cap:null};
+function tableLoadCap(){
+  const product=$('#q_product').value;
+  if(!product || !suggData.capMap) return null;
   const pickCap = id => { const r=suggData.capMap.get(String(id)+'|'+product);
     return r ? Number(suggData.mode==='wet'?r.wet_yards:r.dry_yards) : null; };
   let cap = $('#q_crew').value ? pickCap($('#q_crew').value) : null;
   if(cap==null) (CREWS||[]).forEach(c=>{
     const v=pickCap(c.id); if(v!=null && (cap==null||v>cap)) cap=v; });
-  if(!(cap>0)) return {loads:1, cap:null};
-  return {loads: Math.max(1, Math.ceil(yards/cap)), cap};
+  return cap>0 ? cap : null;
+}
+/* Per Taylor 2026-12-30: the rep's own figures drive the math. A typed
+   "max volume per truckload" replaces the capacity sheet's number, and a
+   typed number of truckloads replaces the recommended one. Left blank, the
+   quote uses the sheet and the recommendation, as it always has.
+   {loads, cap, rec, tableCap, capTyped, loadsTyped} */
+function projectLoads(){
+  const product=$('#q_product').value, yards=parseFloat($('#q_yards').value)||0;
+  const tableCap=tableLoadCap();
+  const ct=parseFloat(($('#q_loadcap')||{}).value), lt=parseInt(($('#q_loads')||{}).value, 10);
+  const capTyped = ct>0, loadsTyped = lt>=1;
+  const cap = capTyped ? ct : tableCap;
+  const rec = (product && yards && cap>0) ? Math.max(1, Math.ceil(yards/cap)) : 1;
+  return {loads: loadsTyped ? lt : rec, cap: cap||null, rec, tableCap, capTyped, loadsTyped};
+}
+/* The Truckloads box under the product. */
+function renderLoadBox(){
+  const box=$('#loadbox'); if(!box) return;
+  const product=$('#q_product').value, yards=parseFloat($('#q_yards').value)||0;
+  const p=projectLoads(), capsEl=$('#lb_caps'), note=$('#lb_note');
+  // what each truck carries of this product, dry and wet
+  let capsTxt='Pick a product to see what a truck carries.';
+  if(product){
+    const rows=(CREWS||[]).map(c=>({c, r:suggData.capMap && suggData.capMap.get(String(c.id)+'|'+product)})).filter(x=>x.r);
+    if(!suggData.capMap) capsTxt='Truck capacities are still loading…';
+    else if(!rows.length) capsTxt='No capacity on file for '+product+' — enter the max volume per truckload.';
+    else{
+      const same=rows.every(x=>Number(x.r.dry_yards)===Number(rows[0].r.dry_yards) && Number(x.r.wet_yards)===Number(rows[0].r.wet_yards));
+      const one=r=>'<b>'+esc(String(Number(r.dry_yards)))+' yd dry</b> · <b>'+esc(String(Number(r.wet_yards)))+' yd wet</b>';
+      capsTxt=esc(product)+' per load: '+(same ? one(rows[0].r)
+        : rows.map(x=>esc(x.c.name)+' '+one(x.r)).join(' &nbsp;|&nbsp; '))+
+        ' <span class="muted">(now on '+(suggData.mode==='wet'?'WET':'DRY')+' weights)</span>';
+    }
+  }
+  capsEl.innerHTML=capsTxt;
+  const ci=$('#q_loadcap'), li=$('#q_loads');
+  if(document.activeElement!==ci) ci.placeholder = p.tableCap!=null ? String(p.tableCap) : '';
+  $('#lb_rec').textContent = (product && yards && p.cap>0) ? String(p.rec) : '—';
+  if(document.activeElement!==li) li.placeholder = (product && yards && p.cap>0) ? String(p.rec) : '';
+  let n='';
+  if(product && yards && p.cap>0){
+    n = yards+' yd ÷ '+p.cap+' yd per load'+(p.capTyped?' (your number)':' ('+(suggData.mode==='wet'?'wet':'dry')+' weight)')+
+        ' = '+(Math.round(yards/p.cap*100)/100)+', so '+p.rec+' truckload'+(p.rec>1?'s':'')+'. ';
+    if(p.loadsTyped && p.loads!==p.rec)
+      n += '<b style="color:var(--warn)">You entered '+p.loads+' — the quote is priced on '+p.loads+' truckload'+(p.loads>1?'s':'')+
+           ' ('+(Math.round(yards/p.loads*100)/100)+' yd each).</b>';
+    else n += 'The quote is priced on <b>'+p.loads+'</b> truckload'+(p.loads>1?'s':'')+(p.loadsTyped?'':' — type a number to change it')+'.';
+  }else if(product && yards && !(p.cap>0)){
+    n = 'Enter the max volume per truckload to get a recommendation'+(p.loadsTyped?'':', or type the truckloads directly')+'.';
+  }
+  note.innerHTML=n;
 }
 
 /* ---- rock eligibility -------------------------------------------------
@@ -5034,6 +5102,7 @@ function recalc(){
 /* The multi-load banner and the Load-2 scheduling row appear together: both
    exist only when the volume is bigger than one truckload. */
 function renderLoadsNote(){
+  try{ renderLoadBox(); }catch(e){}
   const box=$('#loadsnote'); if(!box) return;
   const proj = projectLoads();
   const row = $('#load2row');
@@ -5046,8 +5115,8 @@ function renderLoadsNote(){
   const able=(CREWS||[]).filter(c=>crewCanPlace(c.id, product));
   const splitPossible = able.length > 1;
   box.innerHTML = '<div class="note"><b>'+proj.loads+'-load project</b> — '+yards+' yd of '+
-    esc(product)+' at '+proj.cap+' yd/load ('+
-    (suggData.mode==='wet'?'wet':'dry')+'). Drive time ×'+proj.loads+
+    esc(product)+(proj.loadsTyped ? ' — truckloads entered by the rep. '
+      : ' at '+proj.cap+' yd/load ('+(proj.capTyped?'entered':(suggData.mode==='wet'?'wet':'dry'))+'). ')+'Drive time ×'+proj.loads+
     '; blow time covers the full volume. '+
     (splitPossible
       ? 'Schedule it below: pick a <b>Load 2 truck</b> to split the loads across both trucks'+
@@ -6303,6 +6372,7 @@ async function openQuote(r){
   set('q_account', r.account_no); set('q_so', r.so_no); set('q_pn', r.project_no);
   delete $('#q_account').dataset.auto;
   set('q_yards', r.yards); set('q_prep', r.prep_hours); set('q_drive', r.drive_hours);
+  set('q_loadcap', r.load_cap_yards); set('q_loads', r.loads_entered);
   set('q_blow', r.blow_hours); set('q_helpers', r.helpers); set('q_notes', r.notes);
   /* An internal job is charged at cost unless the rep typed a bid. A saved
      bid that is only the target price was never typed — leave the field
@@ -14447,6 +14517,8 @@ async function saveQuote(status, opts){
     yards: parseFloat($('#q_yards').value)||0,
     depth_in: $('#q_depth').value==='fill' ? 0 : (parseFloat($('#q_depth').value)||null),
     prep_hours: parseFloat($('#q_prep').value)||0,
+    load_cap_yards: parseFloat($('#q_loadcap').value)>0 ? parseFloat($('#q_loadcap').value) : null,   // sql/69
+    loads_entered: parseInt($('#q_loads').value,10)>=1 ? parseInt($('#q_loads').value,10) : null,
     drive_hours: parseFloat($('#q_drive').value)||0,
     blow_hours: parseFloat($('#q_blow').value)||0,
     helpers: parseFloat($('#q_helpers').value)||0,
@@ -14864,6 +14936,10 @@ function wire(){
     show(b.dataset.view);
   });
   $('#q_prep').addEventListener('input',()=>{ autoFill.prep=false; recalc(); });
+  ['q_loadcap','q_loads'].forEach(id=>$('#'+id).addEventListener('input', recalc));
+  /* a per-load volume and a truckload count belong to ONE product: a
+     different product starts from its own capacity again */
+  $('#q_product').addEventListener('change', ()=>{ if($('#q_loadcap').value||$('#q_loads').value){ $('#q_loadcap').value=''; $('#q_loads').value=''; recalc(); } });
   ['q_product','q_yards','q_helpers','q_pw'].forEach(id=>$('#'+id).addEventListener('input',()=>{
     if(id==='q_product'||id==='q_yards'){ autoFill={drive:autoFill.drive,blow:true,prep:autoFill.prep}; }
     recalc();
@@ -14963,7 +15039,7 @@ function wire(){
        defaults a fresh page shows. Clear that left the calculator untouched
        looked like a button that did nothing. */
     if(!$('#q_product').disabled) $('#q_product').value='';
-    $('#q_yards').value='15'; $('#q_prep').value='0.5';
+    $('#q_yards').value='15'; $('#q_prep').value='0.5'; $('#q_loadcap').value=''; $('#q_loads').value='';
     $('#q_helpers').value='1'; $('#q_pw').value='0';
     $('#q_scheddate').value=''; $('#q_schedtime').value='';
     $('#q_scheddur').value=''; slotDurTouched=false;
